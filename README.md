@@ -21,6 +21,6 @@ The laboratory has ten rooms. As you progress, look for one-way passages, latchi
 
 `npm run build` compiles the TypeScript and copies the page assets to `dist/`. Serve that directory over HTTP. The game runs in the browser with no runtime dependencies.
 
-For GitHub Pages, publish the contents of `dist/` as the static site. Keep `index.html`, `styles.css`, `js/`, and `assets/` together. The page and its assets use relative paths so the game can load below a repository URL.
+For GitHub Pages, set **Settings → Pages → Source** to **GitHub Actions**. The **Deploy Snapback to GitHub Pages** workflow builds and publishes `dist/` on pushes to `main`. The published artifact contains `index.html`, `styles.css`, `js/`, and `assets/` at its root, with relative paths that work under the repository URL.
 
 The [unit design](UnitDesign.md) describes the simulation, campaign, and planned verification scenarios.
