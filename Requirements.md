@@ -1,0 +1,33 @@
+# Requirements
+- **R01** Two dimentional closed room layout
+- **R02** Top-down view
+- **R03** Each room/level has a challenge
+- **R04** Challenges get increasingly complex and challenging
+- **R05** Player controls a small person avatar
+- **R06** Player can move avatar in any cardinal direction using arrow keys
+- **R07** Avatar can have simple interactions with the environment
+- **R08** Each room has one "time machine" that is a box the avatar can step into
+- **R09** The "time machine" will send the player back in time a certian number of seconds
+- **R10** When a player goes back in time they see their old self acting out exactly what they just actually did starting with a however many seconds ago the time machine sent them back
+- **R11** The "old self" must act exactly the way the player did the first time, like a recording
+- **R12** Multiple trips back in time result in multiple versions of the player
+- **R13** The player only controls the most recent version of their avatar
+- **R14** The controlled avatar wins immediately upon reaching the room exit. Later events in unfinished recordings cannot undo the win. Revisit this rule after playtesting if needed.
+- **R15** Each time machine has a fixed, visible rewind duration. Activating the machine restores the room to its state that many seconds earlier while the controlled avatar remains in the time machine. Rewinds can land before mission start, and the player can move and rewind again during that time. Each version created by a rewind appears inside the machine at its own historical arrival time. The original avatar enters at mission time zero.
+- **R16** If a previous version avatar is blocked from following their exact path the player loses and must replay the room. This maintains the 'rules of timetravel'; if you break the timeline you cease to exist. This adds another level of complexity because you must account not only for what you must do, but how your past self or selves will need to move. A direct collision between avatar versions breaks the timeline. Allow slight grazing so that steering precision is not the main challenge.
+- **R17** Rewinding preserves earlier recordings and adds the run just completed. Each past self appears and acts at its original times on the room clock, then disappears when its recording reaches the machine. Only the controlled avatar can activate the machine or finish the room.
+- **R18** The player presses an action key while inside the machine to activate it. Before activation, show how far back the player will go. Afterward, make the controlled avatar recognizable at a glance, even where several selves overlap.
+- **R19** Let the player restart the room immediately with one key. Restarting clears every recording and restores the room to its initial state.
+- **R20** The first room that requires a replay should be solvable with one past self, one plate, and one door, with enough time to walk through comfortably. Introduce a puzzle that needs two past selves only after the player has learned how one behaves.
+- **R21** Allow the room to turn out differently wherever that movement and those actions are still possible. In other words, the room doesn't need to follow an exact recording, only the avatars.
+- **R22** In case of a collision, freeze the room, highlight the past self and what blocked it, and accept the restart key immediately. With several recordings active, seeing which path was broken is essential to solving the next attempt.
+- **R23** The first playable build runs in a desktop browser with keyboard controls.
+- **R24** If the controlling plates are released while any live or recorded avatar occupies an open intermediate door, the door stays open until the doorway is empty. If a recorded avatar reaches a door that has already closed and cannot follow its path, the timeline breaks.
+
+## Post-Demo New Requirements
+
+- **R25** Use a retro time laboratory as the initial art direction. Give the avatar, time machine, plates, and doors recognizable artwork. Use The Crossing as the first visual review scene so the look can evolve from feedback. Players must still be able to identify the controlled avatar and see what blocked a replay (R18, R22).
+- **R26** Provide ten playable levels in total, including The Crossing and Double Lock. Arrange them according to the difficulty progression and replay teaching sequence in R04 and R20.
+- **R27** Introduce at least four distinct new puzzle mechanics across the levels, in addition to all mechanics and objects in the first playable build. Each must give the player a different puzzle interaction or obstacle to reason about. Reusing an existing object in a different layout or changing its artwork does not count toward the four.
+- **R28** Use the faster movement speed from the revised version of The Crossing in every room, including Double Lock. The reference speed is 12 world units per tick at 60 simulation ticks per second.
+- **R29** The built game must be shareable as a static GitHub Pages project site. From a URL under the repository path, a player must be able to load the game and its assets and play all ten rooms using a desktop browser and keyboard. Compatibility can be verified by serving the build under an equivalent repository path. The project owner handles Pages setup and publication.

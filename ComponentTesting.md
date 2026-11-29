@@ -1,0 +1,71 @@
+# Snapback component testing report
+
+This run checks how the ten Snapback components work together. The I01–I09 scenarios come from the [component design](ComponentDesign.md). Unit results remain in the [unit testing report](UnitTesting.md).
+
+**Run date** November 29, 2026  
+**Result** 25 component tests passed across all nine scenarios and all ten components. No tests failed, were skipped, or were cancelled.  
+**Issues found** 0 confirmed application issues. The TypeScript build and all 66 existing unit tests passed. File hashes confirmed that application code, page assets, build configuration, and unit tests were unchanged.
+
+## Method
+
+The suites import the compiled application modules. Browser driver cases substitute the clock, event source, and drawing surface. Input, session, simulation, and presentation still run together. The timeline and collision cases use the real stores and simulation. They inject fixtures when normal play cannot produce an invalid recording or a missing history snapshot.
+
+The progression suite drove both authored rooms from start to finish with the reference input schedules. It also checked the doorway boundary with one replay missing, the difference between a live exit and a recorded exit, and a win followed by a replay conflict in a control run.
+
+Three Luna agents authored the host, timeline, and collision suites. The progression checks and the combined verification run exercised all four suites together.
+
+## Results by suite
+
+| Suite | Scenarios | Passed | Failed |
+|---|---|---:|---:|
+| [Host and input](component-tests/host.component.mjs) | I01, I05, I07 | 4 | 0 |
+| [Timeline and replay](component-tests/timeline.component.mjs) | I02, I03, I08 | 6 | 0 |
+| [Collision and puzzle interactions](component-tests/collision.component.mjs) | I04, I09 | 10 | 0 |
+| [Room progression](component-tests/progression.component.mjs) | I06 | 5 | 0 |
+| **Total** | **I01–I09** | **25** | **0** |
+
+## Scenario evidence
+
+| Scenario | Components | Observed result |
+|---|---|---|
+| I01 Load, move, and activate | C01–C04, C07–C10 | The page included keyboard controls, the Canvas drew the live avatar, and the HUD showed the rewind preview. Timestamped arrows produced one cardinal direction per tick. Entering the machine did not rewind. A Space press during a frame with several due steps produced one rewind, and holding the key produced no second rewind. |
+| I02 Restore and replay | C04–C10 | A rewind restored the held plate and open door at tick 160 and kept the live avatar at its machine pose. Every replay interval and retirement matched the sealed track. The next rewind used the changed course's state at tick 1060 and preserved the first sealed track. An occupied landing froze at the destination with both avatars identified. |
+| I03 Rewind before entry | C04–C07, C10 | The second rewind landed at −12 s. The machine replay appeared at −4 s and retired at −2 s. The original entered at zero and retired at +6 s. The countdown and live control continued on schedule. Occupying the machine at the −4 s arrival froze the timeline and identified the blocker. |
+| I04 Doors and collision priority | C04, C06–C10 | Live and replay occupants kept an open door from closing. Clearance let it close unless a plate was pressed again. Changing a separate door did not interrupt playback. Impact with an already-closed door broke a replay. A shallow graze passed, while direct contact took priority over a live exit or activation. |
+| I05 Restart | C01, C02, C04–C06, C10 | Restart ran even with no step due. From play or a frozen state it restored the room and clock, cleared tracks and queued commands, and removed the failure display. |
+| I06 Teach and advance | C03, C04, C07, C09, C10 | The Crossing cleared with one replay and Double Lock with two. Either gate half blocked the tested route with only one replay. A control run showed the pending replay hitting a door one tick after the win boundary. The win remained final in the run where the player reached the exit. A recorded avatar at the exit did not complete the room. |
+| I07 Frame cadence | C01, C02, C04, C06–C08 | Timestamped input under single-step frames and a batch produced identical paths, including the stationary remainder after half-tick clipping. In both cadences the replay crossing froze the scene at `5/8` of the collision tick. |
+| I08 Prehistory and invalid history | C03–C07, C09, C10 | Empty prehistory held no plates. The original entrant opened the door again at zero. An exact seek restored stored tick −322. Removing that snapshot produced a history diagnostic and left the old branch and sealed tracks intact. |
+| I09 Frozen scene and participant IDs | C04, C06–C10 | A wall stopped a blocked replay at first contact. Two recorded paths froze at their fractional crossing and identified the expected participants. A clipped replay resting flush against a wall stayed legal. |
+
+## Findings and scope
+
+No product issue was reproduced. Expected timeline breaks and the injected history diagnostic were successful checks of failure handling. Fixture mistakes corrected during authoring were confined to the test files.
+
+Before SYS-01 was addressed, the reference route through The Crossing entered the open door with an 83-tick delay, about 1.38 seconds at 60 Hz. An 84-tick delay clipped movement at the closed door. The updated timing and playtest status are in the [system testing report](SystemTesting.md).
+
+## Reproduce
+
+Run these commands from the project folder:
+
+```sh
+npm run build
+node --test --test-isolation=none --test-reporter=tap "component-tests/*.component.mjs"
+```
+
+The suites ran on Windows with Node.js v26.13.0. Use `npm.cmd` in PowerShell if it blocks the npm script shim. The component test files use a separate filename suffix so `npm test` continues to run the existing unit suite.
+
+## Post-demo component run (R25–R29)
+
+**Run date** November 29, 2026  
+**Result** 33 passed, zero failed or skipped. The production build succeeded.  
+**Product findings** No new defect reproduced at the component boundary.
+
+| Integration check | Evidence |
+|---|---|
+| I10 Artwork, host, and presentation | The Crossing loaded and decoded the packaged art. The host drove the session from input to Canvas and HUD output. The active plate, open gate, distinct live and replay labels, and frozen collision markers reached the renderer. An artwork decode failure produced a startup diagnostic. [Delivery component checks](component-tests/postdemo-delivery.component.mjs) |
+| I11 Campaign and movement | One session cleared ten rooms in declared order and reached game completion. Every room used speed 12. The relay room restarted cleanly. Double Lock needed both gate halves open, and The Crossing passed with a 276-tick delay and clipped at 277. [Progression component checks](component-tests/progression.component.mjs) |
+| I12 New mechanics and replay | Positive and negative rewinds restored relay state, and restart cleared it. A replay and live avatar handed off bridge occupancy before the span collapsed. A shutter deferred closure while occupied and closed after clearance. An injected wrong-way replay froze at the passage and identified the blocker. [Mechanics component checks](component-tests/postdemo-mechanics.component.mjs) |
+| I13 Repository path | An isolated mount served only the production page, artwork, and recursive runtime module graph beneath `/Snapback/`. The component suite checked the same package used for the ten-room sequence. [Delivery component checks](component-tests/postdemo-delivery.component.mjs) |
+
+The initial regression run exposed three old component expectations tied to the first playable build. The fixtures now use the `LIVE` label, the expanded room order, and the faster Double Lock routes. The same reproduction command above runs the full 33-test component suite.

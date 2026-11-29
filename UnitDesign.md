@@ -1,0 +1,362 @@
+# Snapback unit design
+
+This design specifies the desktop browser implementation units and their planned checks. Unit IDs inherit the component number. The post-demo section at the end specifies the implementation changes for R25–R29 and supersedes earlier contracts where they differ. [Requirements](Requirements.md) · [System design](SystemDesign.md) · [Component design](ComponentDesign.md)
+
+## Build and simulation conventions
+
+- Use TypeScript with ES modules. Use Canvas 2D for the room and a DOM layer for controls, status, and feedback. Serve the built assets from a static local or hosted web server. Keep the simulation independent of the DOM and wall clock.
+- Run at 60 fixed ticks per second. Use signed safe integers for room ticks and IDs. Store room positions in integer world units with the origin at the top left, positive x to the right, and positive y down. Use 256 units per tile, avatar half-width and half-height 64 units, and a 16-unit inset per side for avatar-pair collision. Movement is 12 units per tick in every campaign room. Existing timing fixtures may retain 8. Full footprints govern walls, doors, puzzle regions, exits, and the machine.
+- Bind the arrows to movement, Space to the machine, and R to restart. Consume a fresh Space edge at its assigned simulation boundary. Pressing Space while the avatar occupies the machine at that boundary can rewind at any signed tick. After a timeline break, restart takes priority even if the next simulation step is still pending.
+- Use immutable room definitions and puzzle snapshots. Keep all sealed recordings and all reachable branch snapshots in memory per attempt. Use immutable values or copy on write with a single owner. Do not copy the entire history on each step. Release old attempts on restart or progression.
+- Each movement interval has a known integer start and end position and an exact fraction at which motion stops. Use rational arithmetic for sweep comparisons and integer coordinates for committed poses. Convert fractional positions to floating point for drawing only. Use one consistent ordering for avatar IDs and room object IDs.
+
+## Shared interfaces
+
+The signatures below describe the data exchanged between units. Group closely related functions in the same module when useful.
+
+| Type | Fields and invariants |
+|---|---|
+| `Tick`, `AvatarId`, `ObjectId` | Tick is a signed safe integer. Avatar IDs are room-attempt-local increasing integers and persist across rewind. Object IDs are nonempty strings unique within a room. Compare string IDs by code unit order. |
+| `Vec2`, `Rect`, `Fraction` | A position contains integer x and y. A rectangle uses integer left, top, right, bottom edges with positive width and height. A fraction is an integer numerator and positive denominator, using bigint for exact comparisons. Time within an interval is in [0, 1]. |
+| `FixedMotion` | `{ from: Vec2, to: Vec2, stopFraction: Fraction }`. Travel linearly to the end by that fraction, then remain stationary. Represent an idle path with equal endpoints and a zero stop fraction. An unclipped move stops at fraction one. |
+| `AvatarPose`, `PlayerCommand` | `{ id, role: "live" or "replay", position }` and `{ direction: "north" or "south" or "west" or "east" or "idle", actionPressed: boolean }`. Restart is a separate command. |
+| `RoomDefinition` | ID, bounds, boundary and interior wall rectangles, entry center, exit rectangle, machine rectangle and rewind ticks, plates and linked door IDs, intermediate door rectangles and empty initial states. The validated asset also supplies the movement configuration. |
+| `RoomSnapshot` | Boundary tick, held plate IDs, and effective door state by ID. Door state records whether it is open and whether its closure is deferred. Keep the empty-layout template separately from the first occupied snapshot at zero. |
+| `Track`, `ReplayStep` | A track owns its avatar ID, birth tick and pose, contiguous resolved intervals, and last boundary with its machine activation when sealed. A replay step provides paths for replays active at the starting boundary, terminal events at the ending boundary, and births at the ending boundary. |
+| `AvatarMotion`, `Solid`, `Activation`, `TerminalEvent` | Motion pairs an avatar ID and role with its `FixedMotion`. A solid pairs a rectangle with its wall or door kind and ID. Activation carries the tick and live machine pose. A terminal event carries its replay ID, activation tick, and recorded machine pose. |
+| `TimelineBreak`, `Diagnostic` | A break contains the interval start and hit fraction, or a boundary tick, plus affected avatar ID and role, blocker kind and ID, effective room state, and display poses for the first conflict. A diagnostic reports invalid data or runtime inputs with a code and contextual IDs or tick. |
+| `SessionView` | Immutable room definition, clock, mode, effective object state, and avatar poses. Include the preview tick during play. Include a conflict scene when broken or a diagnostic when the attempt cannot advance. A startup diagnostic can omit the room and render in the HUD. The driver gets a transition when the session changes mode or jumps to a different tick. |
+| `Result<T, E>`, `SessionPort` | Use discriminated value/error results. The host port exposes `step(command)`, `restart()`, `advanceRoom()`, and `readView()`. Mutations return a transition of `none`, `rewound`, `restarted`, `room-changed`, `room-complete`, `game-complete`, `broken`, or `diagnostic`. The view mode is `playing`, `room-complete`, `game-complete`, `broken`, or `diagnostic`. |
+
+Each ordinary step transforms boundary **b** into **b + 1**. The driver assigns input to the ending boundary. Movement uses the doors from **b**. The session owns the outcome and commits only a successful proposal. See the unit sections for ordering within the step and the rewind transaction.
+
+## C01 Runtime and fixed-step driver
+
+### U01.1 Host lifecycle adapter
+
+`installHost(canvas: HTMLCanvasElement, hud: HTMLElement, session: SessionPort, input: KeyboardPort, clock: HostClock): () => void` registers `requestAnimationFrame`, keyboard and `visibilitychange`/focus handlers, then returns an idempotent disposer. `HostClock.nowUs(): number` is injectable. Normalize animation-frame and input timestamps from the same browser time origin to integer microseconds. No wall-clock timestamp enters simulation state.
+
+The browser entry point loads the embedded pack through U03.1, selects its first room with U03.2, and constructs the session with U04.1 before registering the loop. If loading or construction returns a diagnostic, display it in the HUD and skip loop installation. The disposer cancels the queued frame and removes every registered listener.
+
+Maintain a host epoch in microseconds and an integer count of steps run in that epoch. The number of steps due is `floor((nowUs - epochUs) * 60 / 1_000_000)` minus the count already run. Use integer products to classify exact boundaries, with bigint if needed for long host sessions. Each frame handles restart first, then a pending room advance, then due steps, then draws. On rewind, restart, room advance, freeze, completion, or diagnostic, drop the rest of the batch, rebase host time, and render the new view before stepping again. A room-complete view is drawn on the exit frame and the next frame handles restart before advancing. Broken, diagnostic, and game-complete views do not advance the simulation. While hidden or unfocused, clear input and elapsed time. Resume with a fresh epoch on the first active frame.
+
+**Checks.** Frames at 0 and 50 ms run three ticks without a remainder. An input at 49 ms affects only tick three. Returning after ten seconds out of focus runs zero catch-up ticks. Also check restart without a due step, one draw at the rewind landing before stepping again, and listener cleanup upon disposal (I01, I05, I07, I08).
+
+### U01.2 Host time and input boundary queue
+
+`enqueueHostEvent(event: KeyEventRecord): void`, `takeRestart(): boolean`, and `commandForStep(boundaryIndex: number): PlayerCommand` isolate host event ordering from simulation. Records contain code, down/up, repeat, host sequence, and the event timestamp in microseconds. Before each due step, consume eligible events in `(timestamp, sequence)` order. Sample held direction and consume one action edge for that step. Restart is drained before the step loop regardless of due-step count. For an event at timestamp t, assign it to the first uncommitted host boundary with `boundaryIndex * 1_000_000 >= (t - epochUs) * 60`. This clamps a late event to the next unsimulated boundary. Same-time events retain browser delivery order. On a discontinuity, drop pending edges and rebase event-to-step mapping. Retain physically held movement keys through `input.transition()` while suppressing repeated presses until keyup. Track physical key state as events arrive so a rebase can clear the queue and preserve the actual held state. **Checks.** tied timestamps are stable, action press and release between step boundaries has deterministic edge handling, and event at the end of a long frame cannot retroactively alter earlier steps (I01, I05, I07).
+
+## C02 Keyboard input
+
+### U02.1 Key state and direction selection
+
+`captureKey(event: KeyboardEventLike, hostUs: number): KeyEventRecord | null` recognizes `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Space`, and `KeyR`. The browser listener calls `preventDefault` for recognized gameplay keys while the game is active. Track physical keys and the restart edge on capture. `applyStepKey(record: KeyEventRecord): void` applies queued arrows and Space to the step's key state. Ignore native repeats and duplicate downs. The most recently pressed arrow still held at that boundary wins. Releasing it restores the next most recent held direction. No held arrows yields `idle`.
+
+### U02.2 Edge capture and synchronization
+
+`takeStepCommand(): PlayerCommand`, `takeRestartEdge(): boolean`, `focusLost(): void`, and `transition(kind: SessionTransition): void`. A fresh Space down sets one pending edge, which survives a release before the next step. Coalesce multiple presses assigned to that step into one edge. Consume it even when activation is ineligible. A fresh R down sets the immediate restart edge and stays out of the step queue. On discontinuous transitions clear pending edges and copy physical held keys and press order into the scheduled state. Space held across a transition needs a release and a new press. Focus loss clears both key states and all edges.
+
+**Checks.** Verify newest-arrow selection and fallback with two held arrows, repeat suppression, consumption of an ineligible action, held Space across rewind, focus loss, and R while broken with no due step (I01, I05, I07).
+
+## C03 Level content and progression
+
+### U03.1 Asset schema, parsing and validation
+
+Author a `LevelPackAsset` as a TypeScript constant with a nonempty, unique list of ordered room IDs and a `Record<string, RoomAsset>`. Each room contains integer bounds, walls with IDs, entry center, one machine with a rectangle, an authored activation center and duration in seconds, one exit rectangle, plates with one linked door ID each, and doors with rectangles and initial open flags. The loader is `loadLevelPack(asset: unknown, tickRateHz = 60): Result<ValidatedLevelPack, Diagnostic[]>`. Check the schema, safe arithmetic for derived geometry and duration, positive-area rectangles, bounds containment, unique object IDs, defined ordered rooms and door links, and nonoverlapping exit and machine. Generate four solid boundaries with reserved wall IDs, and allow interior dividers to meet them. Validate the full footprint at entry against the empty layout's effective solids. Validate the authored activation footprint against the machine region and static walls. Each linked door's empty initial state is closed. Route feasibility belongs to the fixture playthroughs. Require positive integer speed and dimensions and an inset from zero up to, but excluding, the smaller avatar half-extent. Return room and field details for any rejection. Freeze validated room definitions recursively.
+
+### U03.2 Ordered progression lookup
+
+`firstRoom(pack): RoomDefinition` and `successor(pack, roomId): {kind:"room"; room:RoomDefinition}|{kind:"complete"}|{kind:"error"; diagnostic:Diagnostic}` use the validated ordered ID list. C04 asks this only after a legal live exit; C03 does not mutate a session or advance on its own. Same-room restart uses the original immutable definition. Unknown IDs are errors, not implicit final completion.
+
+**Checks.** Convert ten seconds to 600 ticks and reject fractional or zero ticks. Reject an empty pack and exercise diagnostics for missing IDs, out-of-bounds walls, unusable machine regions, and exit overlap. Verify immutable definitions and stable progression through final completion (I06, I08).
+
+### U03.3 Verification fixtures
+
+`fixtures: Readonly<Record<string, LevelPackAsset>>` lives beside authored assets, not in simulation code. Use the reference rooms below for progression. Add fixtures for entry on a plate at tick zero, replay birth in an occupied machine, and replay contact with a closed door. Inject missing interior history through a test store at C04. Fixture validity uses U03.1. Play solvability remains an integration/playtest assertion, not a schema promise (I02–I09).
+
+## C04 Session controller
+
+The controller owns the only mutable session reference. A step is prepared off-state and committed as one delta. Avoid copying the history or immutable recordings on every tick. Session logic is deterministic and engine independent.
+
+### U04.1 Session construction and view
+
+`createSession(pack: ValidatedLevelPack, room: RoomDefinition): Result<Session, Diagnostic>` constructs C05/C06 attempt stores, sets `tick=0` and mode `playing`, initializes the live avatar at entry with a fresh room-local ID, reconciles initial plate and door occupancy, seeds its track and tick-zero snapshot, then publishes an immutable `SessionView`. Invalid content/store data returns a `Diagnostic` naming room and field/version. No partially playable session escapes.
+
+`readView(s: Session): SessionView` returns value data only: room reference, effective puzzle state, tick, mode, live/replay IDs and roles with poses, machine duration and destination preview, plus frozen break data. It never advances playback or exposes mutable maps. C10 can safely retain it. Room changes and timeline transitions signal C01 to drop interpolation.
+
+### U04.2 Step planning and commit authority
+
+`planStep(s: Session, command: PlayerCommand): Result<StepPlan, Diagnostic>` obtains `ReplayStep` from C06 for `[tick,tick+1]`, invokes C07 with the committed snapshot, roster, command, and inputs. A `StepPlan` holds the expected base tick and attempt revision plus C07's discriminated `StepResult`. The success variant holds the proposed motion, next roster and snapshot, and optional exit or activation. It does not mutate any owner. A diagnostic indicates corrupt history/track data and leaves state unchanged.
+
+`commitStep(s: Session, plan: StepPlan): CommitResult` first verifies expected tick and versions (stale plans fail diagnostically), then applies exactly one outcome. On success append the live path to C06, append the snapshot to C05, and update roster and tick. If activation is due, attempt the rewind in the same call before publishing a view. The terminal action is added to the staged sealed track. Keep these operations in a synchronous no-callback section. Prevalidate both writes, then apply them before publishing the session tick. If either store rejects prevalidation, apply neither. On break, save the frozen event and conflict render data, set mode `broken`, and retain the last valid committed tick and stores. The failure view displays the exact conflict time and scene. A valid exit is evaluated only after C07 has ruled out breaks through the exit boundary. Discard later replay schedule, mark room complete, and return transition intent. `restart` has priority over a pending successor-room advance.
+
+### U04.3 Rewind transaction
+
+`planRewind(s: Session, activation: Activation): Result<RewindPlan, Diagnostic>` runs after a valid step commits at activation tick A. Compute `destinationAt(A, D) = A - D`. Preview uses this function with A = b + 1 from the preceding boundary. C06 stages the sealed live track through A and supplies the replay roster at the destination from that new track and all earlier tracks. C05 reads the exact destination snapshot or the empty layout if it predates history. C04 takes the new live pose from the activation and gives C07 the restored data for placement and puzzle reconciliation. If landing succeeds, publish the sealed track, replacement branch snapshot, new live ID and track, restored roster, and destination tick in one commit. If landing breaks, publish a frozen view at the destination with the staged conflict scene. Preserve history and tracks as they were at the activation boundary and discard staged changes. Diagnostics stop the attempt with its last valid stores. Return the rewind, broken, or diagnostic transition to C01.
+
+### U04.4 Restart and progression
+
+`restart(s: Session): TransitionResult` replaces the current attempt with a fresh one at entry and tick zero, even while frozen or with no step due. On validated live exit, release the old attempt's simulation data and retain an immutable completion view. Use C03 to decide whether to publish `game-complete` immediately or `room-complete` with a queued successor. `advanceRoom(s: Session): TransitionResult` installs that successor after the completion view is drawn, before any new step. Restart before advance reloads the completed room. R on the final completion screen restarts the final room. A replay contradiction after exit cannot undo the win.
+
+**Unit checks.** initialize an entry plate and snapshot at zero (I08). Reject a stale plan and preserve both stores when either staged append fails (I02, I08). Give a break precedence over exit and activation (I04). Rewind twice before zero and verify each original arrival tick (I03). Inject a landing break and assert only the failure view changes from the activation boundary (I02). Restart with no step due and while an advance is pending (I05). Exit before a known later replay failure and assert no further old-room step is requested (I06).
+
+## C05 Room history
+
+History contains restorable puzzle boundary snapshots only: `RoomSnapshot` at absolute `Tick`, scoped to one branch generation. Its values contain puzzle state only. Immutable snapshot values can be structurally shared. Mutation is prohibited. Keep the initial empty room layout as a separate value from the tick-zero committed snapshot, because entry may press a plate at zero.
+
+### U05.1 Exact reads and prehistory
+
+`getAt(h: RoomHistory, t: Tick): Result<RoomSnapshot, Diagnostic>` returns exact stored boundary if available. If `t` predates the earliest simulated boundary, return the empty layout stamped for `t`, with no occupants applied. A missing tick within the retained interval or a query beyond its last committed tick yields a diagnostic. C07 reconciles current roster occupancy and plate/door state at the seek destination. For the fixture with an entry plate, the door starts closed in prehistory and opens at zero when the original enters. The live avatar can still affect plates during negative time.
+
+### U05.2 Branch replacement
+
+`stageBranch(h, destination, replacement): Result<HistoryDelta, Diagnostic>` validates destination availability and branch generation, then prepares a delta retaining every snapshot strictly before destination, replacing destination with the reconciled state, and discarding every later snapshot. If destination precedes retained history, stage a new prefix beginning there. No mutation occurs until C04 commits. Before applying a delta, validate the generation. Truncate the map's abandoned suffix and replace the destination in the same synchronous commit. A destination earlier than the current retained range starts a new map. `stageAppend(h, snapshot)` accepts exactly the next tick, and `applyDelta(h, delta): void` applies a prevalidated append or branch change. Restart or room exit releases this attempt's index and references.
+
+**Unit checks.** seek tick zero and prehistory to distinguish an occupied entry plate from the empty layout (I08). Seek an exact stored negative tick and inject an interior gap (I03, I08). Check that a second seek returns the replaced destination snapshot, that prefix snapshots are retained, that the abandoned future is absent, and that failed staging leaves the generation and values intact (I02).
+
+## C06 Avatar recordings and replay
+
+Each live avatar has a `TrackBuilder`. Sealed tracks remain immutable across later rewinds. A track stores ID, `startTick`, start pose, contiguous `FixedMotion` values, and the terminal activation event. Each motion preserves exact clipping and any stationary remainder. Birth and activation poses are boundary data.
+
+### U06.1 Record and seal
+
+`stageAppend(builder, tick, motion): Result<TrackDelta, Diagnostic>` requires the next contiguous interval and `motion.from` equal the prior endpoint. C04 applies a prevalidated append with its snapshot commit. The sealed track records the terminal event at its exact activation boundary. `stageSeal(builder, activationTick): Result<SealedTrack, Diagnostic>` validates one interval per tick from birth through the terminal interval, then returns immutable track data without changing the store. C04 commits it with rewind. Gaps, duplicate ticks, invalid fractions, or pose discontinuity return a track diagnostic and block the attempt.
+
+### U06.2 Schedule and path sampling
+
+`replayInputs(store, from): Result<ReplayStep, Diagnostic>` sets `to = from + 1`. Return paths for each sealed track with `startTick <= from < activationTick`, plus births and terminal events at `to`. Include the final interval for an avatar retiring at `to`. A replay born at `to` starts moving in the following interval. `motionAt(track, t): Result<FixedMotion, Diagnostic>` reads index `t - startTick`. Use C08 sampling for rational positions within a step. Boundary poses come from the stored endpoints. Return replay data in ascending avatar ID order.
+
+### U06.3 Roster reconstruction
+
+`rosterAt(tracks, t): Result<readonly AvatarPose[], Diagnostic>` includes a sealed version exactly when `startTick <= t < activationTick`. A track with `t < startTick` is queued. The avatar has retired when `t >= activationTick`. At exact birth use start pose. Validate all referenced intervals before returning any roster. Results are stable by avatar ID to make C07 tie breaking deterministic. Preserve tracks born at negative ticks across repeated rewinds, including versions not currently active.
+
+**Unit checks.** preserve an exact clipped path and reject a gap or discontinuity on append (I02, I07). Sample the path before and after its stop fraction (I07). Assert the final interval and terminal event both reach C07 (I04, I09). Seek exactly at birth and retirement, including a negative birth, and verify that a second rewind leaves both sealed tracks intact (I02, I03).
+
+## C07 Room simulation
+
+C07 takes immutable state, proposes an ordinary step or landing, and reports any contradiction. C04 owns the commit.
+
+### U07.1 Ordinary interval coordinator
+
+**Signature.** `simulateStep(input: StepInput): StepResult`, where `StepInput = { room: RoomDefinition; snapshot: RoomSnapshot; avatars: readonly AvatarPose[]; liveCommand: PlayerCommand; replay: ReplayStep }`. `StepResult` is `{ kind: "success"; nextSnapshot: RoomSnapshot; motions: readonly AvatarMotion[]; nextAvatars: readonly AvatarPose[]; liveExit: boolean; liveActivation: Activation | null } | { kind: "break"; failure: TimelineBreak } | { kind: "diagnostic"; diagnostic: Diagnostic }`.
+
+Resolve the live path with U08.2 using the effective solids at the starting boundary. Preserve supplied replay paths. Validate paths against walls/closed doors and pair-sweep all active avatars in the interval, including stationary paths and those ending at retirement. Select the earliest exact failure. If none, execute boundary phases in U07.2. Return success only after all phases reconcile. Never mutate inputs. Invalid path continuity, undefined object references, or malformed fractions return diagnostics rather than timeline breaks.
+
+**Selected vectors.** As a sweep fixture, use one-dimensional inset hitboxes with half-width 1 and equal y ranges. Move centers from 0 to 4 and 4 to 0. Strict overlap starts just after `1/4`, so report `1/4` even though both endpoints are clear (I04, I07). A replay stops halfway against a wall while another path crosses its stationary endpoint: derive the slope only over `[0,1/2]`, then report the earliest overlap against the held pose (I07). Two valid hits at `1/3` and `1/2`: choose `1/3`. Equal-time failures use the phase order, then affected avatar ID, blocker kind, blocker ID. Replay-vs-replay collision assigns affected ID to the lower avatar ID (I09).
+
+### U07.2 Boundary phase resolver
+
+**Signature.** `resolveBoundary(input: BoundaryInput): BoundaryResult`, with `BoundaryInput = { room: RoomDefinition; prior: RoomSnapshot; motions: readonly AvatarMotion[]; replay: ReplayStep; liveAvatarId: AvatarId; actionPressed: boolean }`. It calls C09 rules in the declared order and returns next roster, puzzle snapshot, exit and activation flags, or the earliest break.
+
+At `prior.tick + 1`, validate terminal replay events against the final poses, then retire valid terminal avatars. Add scheduled births next and check each birth against surviving avatars, other births, and current solids. Process plate occupancy and door transition for the resulting roster. Validate recorded action prerequisites at their specified phase. After these checks, return the proposed boundary to C04 for commit. Live exit and eligible live action are reported to C04, with timeline failure taking precedence. A replay exit never completes a room. Room exit is immediate, so later replay events are abandoned by C04 after this success.
+
+**Selected vectors.** A replay entering a wall on its final approach fails before retirement (I02, I09). A replay retires at the same boundary another appears: retirement precedes birth. Arrival checks the remaining roster (I03). Plate is released while an avatar straddles doorway: keep open. Clear doorway: close. Later occupancy cannot reopen (I04). Live exit and replay collision occur in one interval: collision wins (I04, I06).
+
+### U07.3 Rewind landing validation
+
+**Signature.** `validateLanding(input: LandingInput): LandingResult`, where `LandingInput = { room: RoomDefinition; restored: RoomSnapshot; roster: readonly AvatarPose[]; live: AvatarPose; tick: Tick }`. Validate all placements against restored closed solids and pair hitboxes before changing any state. Then derive plate occupancy and reconcile deferred door closure using U09.2. Return `{ kind: "success"; snapshot; roster } | { kind: "break"; failure } | { kind: "diagnostic"; diagnostic }`. The live avatar inside a restored closed door is a break attributed to that avatar and door, even if no replay is present. C04 publishes no staged track/history changes on failure.
+
+**Selected vectors.** Restored door closed, live landing footprint penetrates doorway: freeze at destination. Restored door open with footprint overlapping its interior and no plate held: keep open until clear (I02, I03, I08). Missing interior history snapshot remains a diagnostic from C05. Do not replace a branch partially (I08).
+
+## C08 Movement and collision
+
+C08 provides exact geometry operations without knowing puzzle ownership. It consumes path parameterizations and immutable geometry.
+
+### U08.1 Footprint geometry
+
+**Signatures.** `overlapsInterior(a: Rect, b: Rect): boolean`; `contains(outer: Rect, inner: Rect): boolean`; `avatarFootprint(pose: AvatarPose, room: RoomDefinition): Rect`; `pairHitbox(footprint: Rect, inset: number): Rect`.
+
+Use strict inequalities for positive overlap: `a.left < b.right && b.left < a.right` and likewise vertically. Edge equality is non-overlap. Full footprint drives regions and solids. Apply the configured symmetric inset only to pair checks. Reject invalid dimensions/inset as a diagnostic during room validation.
+
+**Selected vectors.** Rectangles sharing an edge do not overlap. One integer unit of interior overlap does. An avatar footprint exactly contained in a machine is eligible, while a footprint extending one unit beyond is not (I01, I04).
+
+### U08.2 Live cardinal clipping
+
+**Signature.** `resolveLiveMotion(room: RoomDefinition, pose: AvatarPose, direction: Direction, solids: readonly Solid[]): FixedMotion`.
+
+Compute intended integer displacement for one 1/60-second step from configured speed. Sweep the full footprint along the single cardinal axis and find the smallest exact time at which its leading edge reaches a solid boundary. Return the clipped endpoint and that stop fraction. If no impact, stop fraction is 1. If direction is idle or impact occurs at time zero, return stationary motion with stop fraction 0. A pose flush with a wall moving away is unobstructed. Moving into it clips at zero. Simultaneous solid impacts produce the same endpoint and deterministic blocker ordering. C07 supplies solids tagged with their IDs and uses sweep hits on replay paths for failure attribution.
+
+**Selected vectors.** Moving toward a wall from one unit away at one unit per tick stops at fraction 1. From two units away, endpoint advances one unit and stop fraction is 1 (I07). A half-tick displacement before the wall uses stop fraction `1/2`. The remainder is stationary. A path along a wall edge remains legal (I09).
+
+### U08.3 Exact swept overlap
+
+**Signature.** `firstPositiveOverlap(a: FixedMotion, aBox: Rect, b: FixedMotion, bBox: Rect): Fraction | null`, `firstSolidPenetration(motion: FixedMotion, footprint: Rect, solid: Rect): Fraction | null`, and `firstPairConflict(room: RoomDefinition, paths: readonly AvatarMotion[]): Contact | null`. Each input box is positioned at its path's starting pose. `sampleMotion(path: FixedMotion, fraction: Fraction): RationalPoint` gives exact failure display positions.
+
+Partition `[0,1]` at each motion stop fraction. Within each partition, each edge is linear rational motion. For each axis, solve the strict inequalities for positive interval overlap, intersect the x/y/time intervals, and return the infimum if the intersection has positive duration. For solid sweeps, solve strict footprint penetration. Mere boundary touch is legal. Handle zero relative velocity by testing the fixed interval once. A zero-length overlap interval is a tangency and returns null. If the paths first touch at fraction one, this step is clear unless it already contains positive overlap. Recheck on the next interval. Continued movement into overlap will report fraction zero there. For paths starting in positive overlap, report zero. Birth and rewind placement use static strict overlap checks. Sort candidate contacts by exact time and then stable IDs.
+
+**Selected vectors.** Two avatars approach edge-to-edge but separate: null. They touch at `1/2` and continue inward: `1/2`. They touch only at `1/2` then move apart: null. Edge-only contact at 1 is safe. If the next step continues inward, that step reports failure at fraction 0. A stationary avatar overlapping a moving path yields the time the moving footprint first enters the inset box. A replay crossing a closed door reports first strict penetration, while a clipped live move remains legal (I04, I07, I09).
+
+## C09 Puzzle rules
+
+C09 is a deterministic rules module over room definitions and candidate poses. It does not move avatars or mutate history.
+
+### U09.1 Plate and machine/exit predicates
+
+**Signatures.** `heldPlates(room: RoomDefinition, avatars: readonly AvatarPose[]): ReadonlySet<ObjectId>`; `canActivate(room: RoomDefinition, live: AvatarPose, actionPressed: boolean): boolean`; `liveAtExit(room: RoomDefinition, live: AvatarPose): boolean`; `validTerminal(room: RoomDefinition, event: TerminalEvent, finalPose: AvatarPose): boolean`.
+
+A plate is held when any full avatar footprint has positive interior overlap with its region. Multiple linked plates use an any-held rule for a door. Machine activation requires a fresh action assigned to this boundary and full containment of the live footprint in the machine region. Mere entry or continued presence does nothing. A terminal event must match the replay ID, activation tick, and recorded final position. The full footprint at that position must fit inside the machine. Malformed event data is diagnostic. A valid event whose environmental prerequisites cannot be met is a timeline break. Exit is footprint overlap, but only the live avatar is tested for completion.
+
+**Selected vectors.** Plate edge touch does not press. One unit overlap presses. Entering machine with no action has no effect, holding an action without a new edge has no effect. Fresh edge while contained activates. Replay exit overlap is ignored (I01, I06).
+
+### U09.2 Door transition and occupancy reconciliation
+
+**Signature.** `reconcileDoors(room: RoomDefinition, prior: RoomSnapshot, avatars: readonly AvatarPose[], held: ReadonlySet<ObjectId>): DoorResolution`, where resolution provides effective door states and deferred-close flags. Geometry and required-path failures come from C07 and C08.
+
+For each door, compute demand from linked plates. Demand opens immediately for the next interval. Without demand, preserve an open door while any avatar full footprint overlaps its interior. Mark deferred closure. When no avatar occupies it, close at this boundary. A closed door with no plate demand stays closed. On rewind, C07 checks whether an avatar's landing is legal under the restored effective solids before calling this function. C07 uses the effective state from the starting boundary throughout the interval, so a door cannot close mid-step around an occupant. This rule applies equally to live and recorded occupants.
+
+**Selected vectors.** Door open, plate releases while replay remains inside: still open, then closes after replay clears. Door closed before a replay arrives: exact swept penetration breaks timeline. Door unrelated to a plate/occupancy change remains unchanged (I02, I04, I08, I09).
+
+## C10 Presentation
+
+### U10.1 Pure scene projection
+
+`buildScene(view: SessionView, viewport: Viewport): RenderScene` converts world rectangles, walls, objects, door states, avatars and failure data into ordered draw primitives and HUD strings. It has no DOM, canvas, clock or session mutation. Draw order: floor/bounds, walls and puzzle objects, exit/machine, replay avatars, controlled avatar last, then overlays. Render replay identities by stable role/color. Controlled avatar uses a distinct outline and higher contrast so overlap remains legible. Failure scene identifies the affected replay/avatar and blocker by IDs and highlights both footprints/contact, with room frozen as supplied by C04. HUD includes controls, machine rewind duration and destination preview, pre-entry countdown to zero, and mode. Format the diagnostic when the session cannot advance. Read the authoritative preview tick from C04. No interpolation across a transition. Host renders the exact new boundary.
+
+### U10.2 Canvas renderer and DOM HUD
+
+`renderFrame(canvasCtx: CanvasRenderingContext2D, hud: HTMLElement, scene: RenderScene, scale: number): void` clears and paints the canvas using integer world geometry scaled to pixels, then replaces text-only HUD fields with `textContent`. It does not construct markup from asset strings. Canvas size follows CSS/device pixel ratio but world coordinates remain integer. `formatTick(tick: Tick, rateHz = 60): string` formats signed time for HUD without changing the underlying tick. Fit the room into the available canvas and keep the restart/action instructions visible in the HUD. Resize changes scale only.
+
+**Checks.** Project the same view twice and compare primitives. Check the live outline in overlap, the highlighted blocker in frozen scenes, negative time formatting, and text-only HUD output. Verify resizing leaves world data intact and transitions draw the new boundary without interpolating old poses (I01–I06, I09).
+
+## Reference rooms and replay fixtures
+
+Coordinates below are in tiles for readability. Multiply by 256 when authoring the integer assets. All schedules use ticks. Each command on an interval starts at the first listed boundary and ends at the second. Press Space on the final step of a route marked “activate.”
+
+### First replay puzzle
+
+Use an 18 by 10 room, with the perimeter blocking movement outside the rectangle. Put entry at (2, 5), the machine at (2, 8), the plate at (4, 2), and the exit at (16, 5). The machine, plate, and exit have one-tile-square regions centered on their points. The divider spans x = 10 to 11, with solid walls above y = 4 and below y = 6. Fill the gap with a closed plate-operated door. Set rewind to 660 ticks and speed to 12 units per tick.
+
+| Version | Schedule and expected outcome |
+|---|---|
+| Original | East 0–43, north 43–107, idle 107–480, west 480–523, south 523–651, activate at 651. Rewind lands at −9. |
+| Live after rewind | East −9 to 55, north 55–119, then east until exit at 338. Enter the doorway at 221. The replay releases the plate at 497 after the live avatar clears the doorway. |
+| Live with a 4.60-second delay | Idle −9 to 267, then take the same route. The plate releases at 497 as the live avatar enters the doorway. The door stays open until the live avatar clears it at 529. |
+
+Moving east before turning north keeps the live avatar clear of the original entry and route to the plate. For a late approach, wait 277 ticks at the machine after landing. The door closes before the live avatar enters and clips the live path.
+
+For a shorter recording, end the plate hold at tick 287 and activate at 458. The rewind lands at −202. Take the same east, north, then east route. The door stops the live avatar at tick 28 until the replay opens it at 92. Holding east clears the room at 210.
+
+To verify a replay failure, give the simulation a sealed recording of a previously legal crossing and a closed door on the altered course.
+
+### First-playable two-replay fixture
+
+Keep the first room's dimensions, entry, machine location, exit, and upper plate. Set rewind to 600 ticks and speed to 8 units per tick. Narrow the divider gap to y = 4.625 through 5.375. Split it into two independently operated doors at y = 5. Add a lower plate at (4, 7), with the same size. Each plate opens its corresponding half of the passage. A full avatar is 128 units tall and either half is only 96 units tall, so neither half alone permits entry. The plates are outside the divider and far apart. At the first entry into the passage, two avatars other than the one crossing must be holding the plates.
+
+| Version | Schedule and expected outcome |
+|---|---|
+| Original | East 0–64, north 64–160, idle 160–480, west 480–544, south 544–736, activate at 736. Land at 136. The original replay holds the upper plate. |
+| Second | East 136–200, north 200–232, idle 232–540, west 540–604, south 604–636, activate at 636. Land at 36. This replay holds the lower plate. |
+| Final live | North 36–132, then east until exit at 557. Both plates are held when the avatar enters the passage at 381. Check that removing either replay leaves a closed half and blocks live passage. |
+
+Ship the one-replay room before the two-replay room. Playtest whether the intro's timing gives first-time players enough room to see why the door stays open. The routes above are design verification fixtures.
+
+### Rewind before mission start
+
+Use the first room's geometry with a 600-tick rewind and speed of 8 units per tick. From entry, move south 0–96, then idle in the machine to activate at +360. Land at −240. Move east −240 to −200, west to −160, then idle and activate at −120. Land at −720. Move the final live avatar north to −624, east to −560, then idle. The previous live version appears inside the machine at −240, exactly 480 ticks after landing, and retires at −120. The original enters at 0 and retires at +360. In a second run, idle from −720 in the machine and verify a collision when the replay appears at −240.
+
+## Verification and implementation handoff
+
+Unit checks are planned specifications. Pure units accept direct state and commands. Browser adapters use injected clocks and event queues, and presentation tests use synthetic immutable views. Integration then runs the same clock and geometry rules together through the browser and the authored rooms.
+
+| Integration | Unit groups supplying evidence | System scenarios |
+|---|---|---|
+| I01 | C01–C04, C07–C10 load, movement, preview, activation | S01, S02 |
+| I02 | C04–C10 rewind commit, history seek, replay accuracy, landing conflict | S02, S04 |
+| I03 | C04–C07, C10 signed timeline, arrivals and retirements, countdown | S03, S04 |
+| I04 | C04, C06–C10 doors, avatar collision, freeze and outcome precedence | S05, S06 |
+| I05 | C01, C02, C04–C06, C10 priority restart and clean view | S07 |
+| I06 | C03, C04, C07, C09, C10 teaching sequence and exit | S01, S04, S08 |
+| I07 | C01, C02, C04, C06–C08 timestamped input and clipped-path replay | S01, S04, S06 |
+| I08 | C03–C07, C09, C10 empty room and corrupt history diagnostics | S02, S03, S07 |
+| I09 | C04, C06–C10 blocker attribution, exact sweep and display | S05, S06 |
+
+Implement shared types and pure geometry first, then puzzle rules, level validation, recording and history, simulation, and session orchestration. Connect the desktop browser driver and presentation once the core can run the reference routes through commands. Use playtesting to tune the avatar grazing inset, the introductory crossing margin, and the immediate-exit rule. Measure step cost and history growth on the later room before choosing optimizations.
+
+## Post-demo implementation units
+
+Extend the existing TypeScript modules and pure state APIs. Use C11 for the static build pipeline. The units below implement ComponentDesign §8 and supply evidence for I10–I13 and S09–S13.
+
+### U03.1 and U03.2 Campaign schema and order
+
+Extend `RoomAsset` and `RoomDefinition` with readonly collections for `passages`, `relays`, `bridges`, and `shutters`. Each entry has `id` and `rect`. Passages add `allowedDirection: Exclude<Direction, "idle">`, relays add `doorId: ObjectId`, and shutters add `periodTicks`, `openTicks`, and `phaseOffsetTicks`. Keep relay doors in the existing door list and identify them by their incoming relay link. An absent new collection normalizes to an empty array for legacy room assets. Reject malformed present collections.
+
+Reuse region parsing and the ID registry. Require safe integers for shutter parameters, `periodTicks > 1`, `0 < openTicks < periodTicks`, and normalize the signed phase to the range from zero to period minus one. Require one dedicated closed door per relay, with no plate or other relay attached. Reject overlap with walls, entry footprint, exit region, or machine region for new mechanic regions, and keep combinations of moving obstacles in separate regions. A relay or bridge region must span more than a 12-unit step along each axis so a crossing cannot skip its occupancy check. Report the malformed room and field through the existing loader diagnostic.
+
+Use one shared movement configuration for the campaign. Keep `loadLevelPack` generic for fixtures, and validate the ten-room order and shared speed at the production entry point after generic parsing. Check duplicate IDs, missing ordered rooms, cycle-free forward progression through the validated list, speed mismatch, each invalid mechanic declaration, and normalization of a legacy fixture.
+
+### U09.3 Dynamic puzzle state and boundary transitions
+
+In `types.ts` add `latchedRelayIds: readonly ObjectId[]` in sorted order, `bridges[id]: { occupied, collapsed }`, and `shutters[id]: { open, deferred }` to the snapshot. Key the two maps by object ID. Door entries continue to store effective state. Add `bridge` and `shutter` to `Solid.kind` and add those two kinds plus `passage` to `TimelineBreak.blockerKind`. Attribute relay door collisions to the existing door ID and geometry.
+
+Add pure operations in `puzzles.ts` with contracts equivalent to `emptySnapshot(room, tick): RoomSnapshot` and `resolvePuzzleBoundary(room, prior, avatars, tick): RoomSnapshot`. Compute occupancy using the full footprint with positive interior overlap. Produce complete immutable maps in each result. The empty snapshot has no held plates or latched relays, intact unoccupied bridges, authored initial doors, and shutters in their commanded state at the supplied tick.
+
+| Object | Boundary algorithm |
+|---|---|
+| Relay door | Union prior latches with occupied relay IDs. The dedicated door opens when its relay is latched and has no deferred state. Continue applying the any-held and occupancy rules to plate doors. |
+| Bridge | Compute `occupied` from the final roster. Keep collapsed spans collapsed. Collapse an intact span if it was occupied at the prior boundary and is now empty. A collapsed bridge supplies a solid, so a valid boundary cannot place an avatar inside it. |
+| Shutter | Compute `phase = mod(tick + phaseOffsetTicks, periodTicks)` with nonnegative modulo and exact integer arithmetic. Use BigInt for the sum and modulo when the parameters could exceed the safe integer range in combination. Command open when `phase < openTicks`. Set `deferred = !commandedOpen && prior.open && occupied`. The shutter is open if commanded open or deferred. |
+| Passage | The definition is sufficient to derive direction and presentation. |
+
+Check relay activation by either role and a born avatar, persistence across later boundaries, initial/reset behavior, and idempotent re-entry. Check bridge never occupied, first occupancy, handoff including a birth after retirement, collapse on empty, and no re-forming on the current branch. With period 10, open length 3, and phase offset 2, check that ticks −3, −2, 0, and 1 have phases 9, 0, 2, and 3. Test opening, occupied deferral, clearing, and release when the clock commands open again.
+
+### U08.4 One-way clipping and obstruction
+
+In `geometry.ts` reuse the exact swept rectangle primitives for directed regions. Accept a nonzero cardinal path through a passage when its direction equals `allowedDirection`. If it differs, report the first interior penetration against that passage rectangle. A forbidden path beginning inside is blocked at fraction zero. A stationary footprint or a path merely touching an edge is legal. For live intent, clip using the same distance and stop fraction calculation as for solids. If already overlapping, a forbidden move yields an idle path. For replay, retain the required path and report the first conflict. Keep passage tests separate from static placement so a rewind or birth has no artificial movement direction.
+
+Check both approaches, sideways motion that penetrates the region, idle inside, reverse inside, flush motion along an edge, non-penetrating approach, and a recorded path blocked at an exact fraction. Compare first impact against an earlier wall hit and a simultaneous avatar conflict using the existing stable sort.
+
+### U04.1, U04.3, U05.1, U05.2 and U07.1–U07.3 Snapshot and simulation wiring
+
+1. In `session.ts` construct the tick-zero empty snapshot through U09.3, validate the original entry, then initialize puzzle occupancy with that avatar. Restart follows the same path with a fresh attempt. Preserve immediate live exit, room advancement, final completion, and restart during failure.
+2. In `history.ts` update the copy or reuse path to retain every nested state field at append and branch. Exact snapshots preserve effective shutter deferral. An earlier prehistory read calls `emptySnapshot(room, requestedTick)`. A missing interior tick still emits the history diagnostic. Verify append, branch replacement, alias isolation, and a negative phase differing from tick zero.
+3. In `simulation.ts` extend effective solids with collapsed bridges and closed shutters. Resolve live clipping and merge replay passage hits with solid and avatar hits before selecting the earliest break. Freeze using the snapshot used for the collision, exact contact fraction, and new blocker geometry. Birth contact uses stationary paths against starting solids, after retiring terminal replays.
+4. Once movement, terminals, and births pass, call the boundary resolver on the ending roster. Use the result for the next interval and only then stage live exit or activation. On rewind, validate stationary roster against restored effective solids and avatar pairs first. Reconcile at the destination with restored state and reconstructed occupancy and commit only if landing passes. A birth inside a shutter closed for the prior interval fails even if the clock would open it at that boundary.
+5. In `replay.ts` keep sealed motion and terminal events separate from obstacle state. Verify a replay through a previously activated relay and a replay blocked by a changed shutter or bridge. Verify successful rewind before bridge use restores the intact span, and verify a landing on a collapsed span fails without a partial branch commit.
+
+### U03.4 Campaign authoring and route verification
+
+In `rooms.ts` use the following order and briefs. Use the current 18-by-10 room as the scale reference. Prototype with collision rectangles and the programmatic command runner before making the art. Put every intended solution in a repeatable fixture with starting room ID, directional segments, activation ticks, expected replay count at the obstacle, and expected live exit. Provide a counterexample for any intended mandatory replay or mechanic. Tune coordinates, rewind intervals, and hold times with these fixtures and with browser play.
+
+| Order and ID | Layout and solution constraints |
+|---|---|
+| 1 `crossing` | Keep the starter layout and use the one-replay reference route above. Preserve the measured margin as a regression target and assess comfort separately in playtesting. |
+| 2 `return-route` | Gate the exit with one plate. Build a loop to the plate with a one-way segment on the return leg. Place the machine near the loop junction so the live avatar can avoid the replay returning to it. |
+| 3 `double-lock` | Keep the split door and separate plates from the first playable room. Use the 12-unit solution below. Verify either closed half still prevents entry. |
+| 4 `relay-lab` | Put a relay on an outbound side corridor and its door on the route to the exit. Route the player back by a visible loop after the relay latches. |
+| 5 `service-tunnel` | Put a relay behind a one-way loop. Record the loop and rewind to before activation. The live avatar takes a shorter approach to the latch door while the replay completes the loop and triggers the relay. Separate the live approach from the replay’s return. |
+| 6 `test-span` | Put the bridge on a narrow crossing and a longer safe route back to the machine. Let the player test a crossing and see the span collapse after clearance. Use a rewind to demonstrate that the span’s intact state can return. |
+| 7 `load-test` | Use a wide bridge with lanes separated by more than the avatar-pair collision threshold. Set the recorded route to leave the span after the live avatar enters it in the other lane. Give the live route sufficient slack and a route from the bridge to the exit. Verify a gap between the occupants collapses the span. |
+| 8 `pulse-chamber` | Put a visible timed shutter in the only opening in a divider. Use a waiting area against the shutter and a generous open window so the player can cross without precise key timing. |
+| 9 `phase-shift` | Place a plate door and shutter in series. Record a plate hold that overlaps the shutter’s open phase. Put a safe waiting area before the shutter and give the combined crossing a measurable timing margin. |
+| 10 `final-experiment` | Use a directional loop and relay for the early recording, a bridge handoff on the middle route, and a shutter near the exit. Place the machine and bypass lanes so the live avatar can plan separate trips without intersecting earlier versions. Verify the combined solution and a clean run from the previous room. |
+
+For Double Lock, preserve the 600-tick rewind and split door geometry described above. Use these segments with the published 12-unit speed. This schedule was checked with the existing session implementation and a speed-only override.
+
+| Version | Schedule |
+|---|---|
+| Original | East 0–43, north 43–107, idle 107–480, west 480–523, south 523–651 with Space. Land at 51. |
+| Second | East 51–94, north 94–115, idle 115–480, west 480–523, south 523–544 with Space. Land at −56. |
+| Final live | East −56 to 8, north 8–72, east 72–291. Doorway entry at 174 with both plates held. Exit at 291. |
+
+### U10.1–U10.3 Presentation and artwork
+
+Extend `buildScene` with immutable obstacle entries keyed by object ID, including the direction, latched, occupied, collapsed, effective-open and deferred states needed by the corresponding art. During play, derive the commanded shutter phase from the displayed room tick using U09.3’s phase calculation. In a frozen scene use the effective state and display poses from the failure event. Draw the blocker using its definition rectangle and pause the shutter timing cue. Keep ordinary interpolation bounded by the existing transition handling.
+
+In `presentation.ts` draw the room background and lab props, then geometry and puzzle artwork, avatars, and conflict markers. In `main.ts` resolve the floor image using `new URL("../assets/lab-floor.png", import.meta.url)` from the emitted `dist/js/` module. Pass the image to the host as browser play starts. Render the textured floor when the image has completed loading and has a positive natural width. Use the plain floor during loading and after a failed request. Keep `buildScene` independent of image I/O. The Crossing review scene should show a lab technician, walk-in rewind booth, legible plate and door states, different replay styling and ID badges, and unobscured failure markers. Use arrows for passages, a lamp for relays, sound-span versus broken-span graphics for bridges, and separate open, closed, and held-open shutter cues. Verify projection and overlay ordering with synthetic views, then inspect the scene in the browser.
+
+### U11.1–U11.2 Static packaging and repository prefix verification
+
+Extend `scripts/copy-assets.mjs` to copy the floor image to `dist/assets/` along with `index.html` and `styles.css`. Keep emitted modules under `dist/js/` and compile room data into those modules. Preserve paths in CSS relative to the stylesheet and use explicit relative module imports. Run the existing production build command to produce the complete directory. A missing source image fails packaging. If a server omits the packaged image, browser play proceeds with the plain floor.
+
+Exercise the built artifact using a static test mount at `/Snapback/` with no files served at root. Verify the HTML, CSS, module graph, and art are requested from below that mount, with suitable response content types. Check keyboard play and final completion using the campaign route fixtures from U03.4 and a desktop browser run under the same prefix. Publication uses this artifact and is handled by the project owner.
+
+### Implementation order and verification links
+
+| Integration | Units and evidence | System scenarios |
+|---|---|---|
+| I10 | U10.1–U10.3, U11.1. Verify asset loading and review The Crossing in play and frozen. | S09, S13 |
+| I11 | U03.1–U03.4, U04.1 and U04.4. Verify the campaign order, reference routes, shared speed, and room transitions. | S10, S12 |
+| I12 | U08.4, U09.3 and the U04–U07 wiring. Verify obstacle interaction across ordinary steps, rewinds, and replay. | S11 |
+| I13 | U11.1–U11.2 with the production browser entry and all campaign rooms. Verify static delivery under a repository prefix. | S13 |
+
+Implement and exercise the pure state and collision units before authoring the new room routes. Then complete the scene projection, obtain feedback on The Crossing art, apply that direction to the remaining rooms, and verify the built campaign. Rerun I01–I09 and S01–S08 against the updated build and refresh production-route expectations that depend on speed or room order. Preserve exact timing fixtures by setting their own speed explicitly.

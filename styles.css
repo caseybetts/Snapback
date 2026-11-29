@@ -1,0 +1,184 @@
+:root {
+  color-scheme: dark;
+  font: 16px / 1.55 Inter, "Segoe UI", system-ui, sans-serif;
+  color: #e5f2f5;
+  background: #08131e;
+  font-synthesis: none;
+  --muted: #a7bdc7;
+  --line: #263c4a;
+  --mint: #73f4dc;
+  --purple: #d2b5ff;
+  --mono: "Space Mono", Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  background: radial-gradient(ellipse at 32% 10%, #122b3a 0, #08131e 67%);
+}
+
+.game {
+  width: min(1320px, calc(100% - 64px));
+  margin: auto;
+  padding-bottom: 32px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 86px;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--mint);
+  transform: rotate(45deg);
+  box-shadow: 0 0 24px #63f3dc30;
+}
+
+.brand-mark span {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--mint);
+  background: #63f3dc38;
+}
+
+h1, h2, p, dd { margin: 0; }
+h1 { font-size: 1.5rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+h2 { font-size: 1.35rem; line-height: 1.25; }
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(245px, 300px);
+  align-items: start;
+  gap: 24px;
+  padding-top: 28px;
+}
+
+.play { min-width: 0; }
+
+.room-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.level-label {
+  min-height: 1.4em;
+  color: var(--muted);
+  font: .875rem / 1.4 var(--mono);
+  margin-bottom: 4px;
+}
+
+.status {
+  border: 1px solid #35655c;
+  color: var(--mint);
+  font: .875rem / 1.35 var(--mono);
+  padding: 5px 9px;
+  background: #0b2227;
+}
+
+.status[data-mode="broken"], .status[data-mode="diagnostic"] {
+  border-color: #ac5567;
+  color: #ffc2ce;
+  background: #321c2c;
+}
+
+.arena {
+  position: relative;
+  aspect-ratio: 1.76;
+  overflow: hidden;
+  border: 1px solid #416371;
+  background: #071522;
+  box-shadow: 0 24px 55px #0005;
+}
+
+.arena::before, .arena::after {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  content: "";
+  pointer-events: none;
+}
+
+.arena::before { top: 0; left: 0; border: solid var(--mint); border-width: 2px 0 0 2px; }
+.arena::after { bottom: 0; right: 0; border: solid var(--mint); border-width: 0 2px 2px 0; }
+
+#room-canvas { display: block; width: 100%; height: 100%; }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  min-height: 47px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: .875rem;
+}
+
+.controls span { white-space: nowrap; }
+
+kbd {
+  display: inline-block;
+  min-width: 23px;
+  margin-right: 2px;
+  padding: 1px 5px;
+  color: #f1fafb;
+  border: 1px solid #46606e;
+  border-radius: 4px;
+  text-align: center;
+  font: .875rem / 1.4 var(--mono);
+  background: #142635;
+}
+
+.panel {
+  margin-top: 61px;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  background: linear-gradient(150deg, #17263b, #0d1e2c 75%);
+}
+
+.panel h2 { font-size: 1.12rem; }
+.machine-ready { margin-top: 5px; color: var(--purple); font-size: .875rem; }
+.machine-ready[data-ready="true"] { color: var(--mint); }
+
+.readouts { margin: 18px 0; border-top: 1px solid var(--line); }
+
+.readouts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.readouts > div[hidden] { display: none; }
+dt { color: var(--muted); font-size: .875rem; }
+dd { color: #ecf7fb; font: .93rem / 1.4 var(--mono); font-variant-numeric: tabular-nums; }
+.hint, .detail { color: var(--muted); font-size: .95rem; }
+.detail { margin-top: 12px; color: #f4e5ed; }
+
+@media (max-width: 900px) {
+  .game { width: min(750px, calc(100% - 32px)); }
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: 20px; }
+  .topbar { min-height: 65px; }
+  .panel { margin-top: 0; }
+}
+
+@media (max-width: 480px) {
+  .game { width: calc(100% - 24px); }
+  .controls { column-gap: 12px; }
+  .panel { padding: 15px; }
+}

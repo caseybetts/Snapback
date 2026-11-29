@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#08131e" />
+    <title>Snapback</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./js/main.js"></script>
+  </head>
+  <body>
+    <main class="game">
+      <header class="topbar">
+        <div class="brand-mark" aria-hidden="true"><span></span></div>
+        <h1>Snapback</h1>
+      </header>
+
+      <div class="layout">
+        <section class="play" aria-labelledby="room-title">
+          <header class="room-bar">
+            <div>
+              <p id="level-label" class="level-label"></p>
+              <h2 id="room-title">Loading room</h2>
+            </div>
+            <p id="game-status" class="status" role="status">Loading</p>
+          </header>
+          <div class="arena">
+            <canvas id="room-canvas" aria-label="Top-down puzzle room"></canvas>
+          </div>
+          <div class="controls" aria-label="Keyboard controls">
+            <span><kbd>↑</kbd> <kbd>←</kbd> <kbd>↓</kbd> <kbd>→</kbd> Move</span>
+            <span><kbd>Space</kbd> Rewind</span>
+            <span><kbd>R</kbd> Restart</span>
+          </div>
+        </section>
+
+        <aside class="panel" id="game-hud" aria-label="Time machine and room instructions">
+          <h2>Time machine</h2>
+          <p id="machine-ready" class="machine-ready">Step inside to rewind</p>
+          <dl class="readouts">
+            <div><dt>Rewind by</dt><dd id="rewind-duration">—</dd></div>
+            <div><dt>Destination</dt><dd id="rewind-target">—</dd></div>
+            <div><dt>Replays in room</dt><dd id="replay-count">0</dd></div>
+            <div id="countdown-row" hidden><dt>Original enters in</dt><dd id="countdown">—</dd></div>
+          </dl>
+          <p id="room-hint" class="hint"></p>
+          <p id="status-detail" class="detail" role="status" hidden></p>
+        </aside>
+      </div>
+    </main>
+  </body>
+</html>
