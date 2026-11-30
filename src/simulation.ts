@@ -1,12 +1,13 @@
 import type {
-  AvatarMotion, AvatarPose, Diagnostic, Fraction, LandingResult, PlayerCommand, ReplayStep,
-  Result, RoomDefinition, RoomSnapshot, Solid, StepResult, Tick, TimelineBreak,
+  Activation, AvatarMotion, AvatarPose, CellLocation, Diagnostic, Fraction, LandingResult, ObjectId,
+  PlayerCommand, ReplayStep, ItemEvent, Result, RoomDefinition, RoomSnapshot, Solid, StepResult, Tick, TimelineBreak,
 } from "./types.js";
 import {
   avatarFootprint, compareFractions, firstPairConflict, firstSolidPenetration,
   firstForbiddenPassagePenetration, resolveLiveMotion, sampleMotion, stationary, validMotion,
 } from "./geometry.js";
-import { canActivate, liveAtExit, resolvePuzzleBoundary, shutterPhase, validTerminal } from "./puzzles.js";
+import { liveAtExit, resolvePuzzleBoundary, shutterPhase, validTerminal } from "./puzzles.js";
+import { applyItemEvent, cellRect, selectInteraction } from "./interactions.js";
 
 type StepInput = {
   room: RoomDefinition;
@@ -155,8 +156,7 @@ export function simulateStep(input: StepInput): StepResult {
   return resolveBoundary(input, motions, solids);
 }
 
-// The final approach has already passed its sweep. Retire first, add arriving
-// recordings, then update the plates and doors for the following interval.
+// Resolve retirements and arrivals before applying item events and transitions.
 export function resolveBoundary(input: StepInput, motions: readonly AvatarMotion[], solids: readonly Solid[]): StepResult {
   const { room, replay, snapshot, liveCommand } = input;
   const tick = snapshot.tick + 1;
@@ -178,11 +178,61 @@ export function resolveBoundary(input: StepInput, motions: readonly AvatarMotion
 
   const live = nextAvatars.find(avatar => avatar.role === "live");
   if (!live) return diagnostic(room, tick, "invalid-roster", "The boundary is missing its live avatar.");
-  const nextSnapshot = resolveOccupancy(room, snapshot, nextAvatars, tick);
+  let cells: Readonly<Record<ObjectId, CellLocation>> = snapshot.cells ?? Object.freeze(Object.create(null));
+  const actions = [...(replay.itemActions ?? [])].sort((a, b) => a.actorId - b.actorId);
+  const acted = new Set<number>();
+  for (const action of actions) {
+    if (acted.has(action.actorId)) return diagnostic(room, tick, "invalid-item-action", "A replay has duplicate item actions on one boundary.", action.actorId);
+    acted.add(action.actorId);
+    const actor = ending.get(action.actorId);
+    if (actor?.role !== "replay" || action.tick !== tick || !room.cells.some(cell => cell.id === action.itemId))
+      return diagnostic(room, tick, "invalid-item-action", "Replay item action names an invalid actor, tick, or item.", action.actorId);
+    if (action.kind === "install" && !room.sockets.some(socket => socket.id === action.socketId))
+      return diagnostic(room, tick, "invalid-item-action", "Replay item action names an undefined socket.", action.actorId);
+    const changed = applyItemEvent(room, cells, actor, action);
+    if (!changed) {
+      const socket = action.kind === "install" ? room.sockets.find(item => item.id === action.socketId) : undefined;
+      const location = snapshot.cells?.[action.itemId];
+      const targetRect = socket?.rect ?? cellRect(action.kind === "pickup" && location?.kind === "ground"
+        ? location.position : action.contact);
+      const blockerKind = action.kind === "install" ? "socket" : "item";
+      const reason = {
+        pickup: "The recorded pickup needs the same cell within reach and free hands.",
+        drop: "The recorded drop needs the same held cell and a clear floor spot.",
+        install: "The recorded installation needs the same held cell and an empty socket within reach.",
+      }[action.kind];
+      const failure: TimelineBreak = { tick, fraction: { n: 0n, d: 1n }, affectedId: actor.id, affectedRole: actor.role,
+        blockerKind, blockerId: action.kind === "install" ? (socket?.id ?? action.socketId) : action.itemId,
+        targetRect, reason,
+        snapshot: Object.freeze({ ...snapshot, tick }), avatars: Object.freeze(nextAvatars) };
+      return { kind: "break", failure };
+    }
+    cells = changed;
+  }
+  // A replay cannot retire while it owns a cell; ownership must be released first.
+  for (const event of replay.terminals) {
+    if (Object.values(cells).some(location => location.kind === "carried" && location.avatarId === event.id))
+      return diagnostic(room, tick, "orphaned-item", "A replay cannot retire while carrying a cell.", event.id);
+  }
+
+  const exitsNow = liveAtExit(room, live);
+  const liveChoice = liveCommand.actionPressed && !exitsNow ? selectInteraction(room, cells, live) : undefined;
+  let liveItemEvent: ItemEvent | undefined;
+  let activation: Activation | null = null;
+  if (liveChoice?.kind === "rewind") activation = { tick, position: live.position };
+  else if (liveChoice?.kind === "pickup" || liveChoice?.kind === "drop" || liveChoice?.kind === "install") {
+    const event: ItemEvent = { ...liveChoice, tick };
+    const changed = applyItemEvent(room, cells, live, event);
+    if (!changed) return diagnostic(room, tick, "live-item-action", "The selected live item action was rejected.", live.id);
+    liveItemEvent = event;
+    cells = changed;
+  }
+  const nextSnapshot = resolveOccupancy(room, { ...snapshot, cells }, nextAvatars, tick);
   return {
     kind: "success", nextSnapshot, motions, nextAvatars,
-    liveExit: liveAtExit(room, live),
-    liveActivation: canActivate(room, live, liveCommand.actionPressed) ? { tick, position: live.position } : null,
+    liveExit: exitsNow,
+    liveActivation: activation,
+    ...(liveItemEvent ? { liveItemEvent } : {}),
   };
 }
 

@@ -70,7 +70,7 @@ test('S02 production double-lock: rewind from +16 to +6 restores door state and 
   const room = s.readView().room;
   assert.equal(room.machine.rewindTicks, 600);
   assert.equal(room.movement.speed, 12);
-  assert.equal(buildScene(s.readView(), viewport).rewindDuration, '10.00 s');
+  assert.equal(buildScene(s.readView(), viewport).rewindDuration, '10 s');
 
   // Entry -> upper plate. Hold it through tick 360 so the historical door is open.
   assert.equal(run(s, 'north', 64), 'none');
@@ -88,7 +88,8 @@ test('S02 production double-lock: rewind from +16 to +6 restores door state and 
   assert.equal(run(s, 'idle', 428), 'none');
   assert.equal(s.readView().tick, 959);
   const beforeActivation = buildScene(s.readView(), viewport);
-  assert.equal(beforeActivation.rewindTarget, '6.00 s');
+  assert.equal(beforeActivation.rewindDuration, '10 s');
+  assert.equal(Object.hasOwn(beforeActivation, 'rewindTarget'), false);
   assert.equal(beforeActivation.machineReady, true);
   assert.equal(run(s, 'idle', 1, true), 'rewound');
 
@@ -123,7 +124,7 @@ test('S03/S04 pre-entry trips preserve exact births, paths, retirements, and liv
   assert.deepEqual(at(s.readView(), 2), { x: 512, y: 2048 });
   const firstTripScene = buildScene(s.readView(), viewport);
   assert.equal(firstTripScene.countdown, '4.00 s');
-  assert.equal(firstTripScene.rewindDuration, '10.00 s');
+  assert.equal(firstTripScene.rewindDuration, '10 s');
 
   const secondPath = new Map([[-240, { ...s.readView().avatars[0].position }]]);
   assert.equal(run(s, 'east', 40, false, view => secondPath.set(view.tick, at(view, 2))), 'none');
@@ -136,7 +137,7 @@ test('S03/S04 pre-entry trips preserve exact births, paths, retirements, and liv
   assert.deepEqual(s.readView().avatars.map(({ id, role }) => [id, role]), [[3, 'live']]);
   const waitingScene = buildScene(s.readView(), viewport);
   assert.equal(waitingScene.countdown, '12.00 s');
-  assert.equal(waitingScene.rewindDuration, '10.00 s');
+  assert.equal(waitingScene.rewindDuration, '10 s');
 
   // Move the newest version off the machine and clear both recorded routes.
   // Older tracks remain constraints: every published boundary is compared with

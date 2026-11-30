@@ -150,8 +150,29 @@ kbd {
 }
 
 .panel h2 { font-size: 1.12rem; }
-.machine-ready { margin-top: 5px; color: var(--purple); font-size: .875rem; }
+.machine-ready { margin-top: 7px; color: var(--purple); font-size: 1rem; font-weight: 650; line-height: 1.35; }
 .machine-ready[data-ready="true"] { color: var(--mint); }
+.carry-indicator {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  color: #f8f2ff;
+  border: 1px solid #a77bd5;
+  background: #2a2140;
+  font: .9rem / 1.35 var(--mono);
+}
+.carry-indicator::before {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  content: "";
+  transform: rotate(45deg);
+  border: 2px solid #f4d4ff;
+  background: #b15be4;
+}
+.carry-indicator[hidden] { display: none; }
 
 .readouts { margin: 18px 0; border-top: 1px solid var(--line); }
 

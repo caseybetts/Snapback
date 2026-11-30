@@ -14,10 +14,10 @@ const loaded = (asset = levelAsset) => {
 };
 const avatar = (id, x, y, role = "live") => ({ id, role, position: { x, y } });
 
-test("post-demo campaign has ten ordered rooms at one shared speed of 12", () => {
+test("the original ten rooms retain their order and the full campaign shares speed 12", () => {
   const pack = loaded();
-  assert.equal(pack.rooms.length, 10);
-  assert.deepEqual(pack.rooms.map(room => room.id), [
+  assert.equal(pack.rooms.length, 20);
+  assert.deepEqual(pack.rooms.slice(0, 10).map(room => room.id), [
     "crossing", "return-route", "double-lock", "relay-lab", "service-tunnel",
     "test-span", "load-test", "pulse-chamber", "phase-shift", "final-experiment",
   ]);

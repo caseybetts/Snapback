@@ -1,6 +1,6 @@
 # Snapback unit design
 
-This design specifies the desktop browser implementation units and their planned checks. Unit IDs inherit the component number. The post-demo section at the end specifies the implementation changes for R25–R29 and supersedes earlier contracts where they differ. [Requirements](Requirements.md) · [System design](SystemDesign.md) · [Component design](ComponentDesign.md)
+This design specifies the desktop browser implementation units and their planned checks. Unit IDs inherit the component number. The post-demo section records R25–R29. The Post First Playtest section defines the current changes for R30–R35 and takes precedence where they revise earlier contracts. [Requirements](Requirements.md) · [System design](SystemDesign.md) · [Component design](ComponentDesign.md)
 
 ## Build and simulation conventions
 
@@ -360,3 +360,116 @@ Exercise the built artifact using a static test mount at `/Snapback/` with no fi
 | I13 | U11.1–U11.2 with the production browser entry and all campaign rooms. Verify static delivery under a repository prefix. | S13 |
 
 Implement and exercise the pure state and collision units before authoring the new room routes. Then complete the scene projection, obtain feedback on The Crossing art, apply that direction to the remaining rooms, and verify the built campaign. Rerun I01–I09 and S01–S08 against the updated build and refresh production-route expectations that depend on speed or room order. Preserve exact timing fixtures by setting their own speed explicitly.
+
+## Post First Playtest implementation units
+
+### U12.1 and U01.1 Room checkpoint storage and host wiring
+
+Add `checkpoints.ts` with a small storage adapter. Use key `snapback:checkpoint:v1:<base pathname>`. In `main.ts` derive the base pathname using `new URL("../", import.meta.url).pathname` from the emitted `js/main.js`. This gives `/` for the root game and `/Snapback/` for a project site. Browser storage already scopes by origin. Store JSON `{ roomId: string }`. Ignore malformed JSON, unknown room IDs, and other key versions. Catch failure both when accessing `window.localStorage` and when reading or writing. Keep the saved ID private to the adapter. Return a canonical room from the loaded pack on a valid read, or let `main.ts` use `firstRoom(pack)`.
+
+Pass the chosen room to `createSession`. Save that ID on successful startup. In `installHost` add an optional callback after the existing artwork parameter. Call it with `session.readView().room.id` when `advanceRoom()` returns `"room-changed"`. Save before drawing the next room. A queued advance, failed transition, rewind, or R does not change the saved checkpoint. R retains priority over queued advance and still calls `session.restart()` with the current room. The final exit keeps the final room ID. Store only the active ID. A reload builds a new attempt at tick zero, including empty inventory and recordings.
+
+Check valid, missing, malformed, and stale checkpoint records, denied reads and writes, isolation between repository paths, normal room transition, R before queued advance, refresh in an advanced room, and refresh after final completion.
+
+### U03.1 and U03.2 Cell and socket assets
+
+In `levels.ts` extend authored rooms with optional `cells` and `sockets`. Normalize missing arrays to immutable empty collections. Use the same registered room-local ID namespace for both, including all previous objects and boundary walls.
+
+~~~ts
+type CellDefinition = { readonly id: ObjectId; readonly type: string; readonly initialPosition: Vec2 };
+type SocketDefinition = Region & { readonly accepts: string; readonly doorId: ObjectId };
+type CellLocation =
+  | { readonly kind: "ground"; readonly position: Vec2 }
+  | { readonly kind: "carried"; readonly avatarId: AvatarId }
+  | { readonly kind: "installed"; readonly socketId: ObjectId };
+~~~
+
+Use nonempty case-sensitive type names. Require a matching cell in the room for each socket. Check that each socket region is within bounds and avoids walls, the entry footprint, exit, machine, doors and other obstacle regions or sockets. Its linked door must start closed and have exactly one controller. Reject socket links shared with other sockets, plates, or relays. A cell uses a 32-unit half-width and half-height for reach and placement. Validate initial cells against the drop rules and add each to the ground-state map after its position passes. Empty prehistory and room reset build that map from the validated positions. Include room, field, and object ID in diagnostics.
+
+Keep the ordered release list in `rooms.ts` as the source of truth for count and progression. Remove the exact-ten runtime guard in `main.ts`. Keep generic fixture packs usable, require the first ten canonical rooms in the release check, and validate the shared 12-unit speed for all shipping rooms. Use the validated pack’s actual length for all HUD and exit behavior. Require an intended-route fixture for each retained new room before acceptance.
+
+### U09.4 Context selection and object operations
+
+Add a pure `interactions.ts` module. Supply the validated room, the current item map, and the actor’s boundary pose. Return an interaction choice carrying action kind and target IDs, or a reason for idle. Share that selector between C07 and C10. Use full avatar footprint and positive interior overlap with the target’s cell or socket rectangle. Resolve reachable candidates by ascending Manhattan distance from the avatar center to the target center, then code-unit ID order. Compare twice the center coordinates using integer arithmetic to keep socket half-units exact. Use the item map to find a holder and a socket occupant.
+
+| Priority when Space is pressed | Result |
+|---|---|
+| Full avatar containment in machine, no carried cell | Rewind, keep exact pose, with the existing terminal activation. |
+| Full containment with a carried cell | Keep holding. Cue “Step outside to drop or use the cell.” |
+| Outside machine, empty-handed, ground cell reachable | Pick up the closest eligible cell. |
+| Outside machine, holding, compatible empty socket reachable | Install the exact held cell in the selected socket. |
+| Outside machine, holding, overlapping any socket but no eligible install | Keep holding. Show occupied or incompatible state. |
+| Outside machine, holding, at an eligible drop point | Put the cell on the ground at the exact avatar center. |
+| Otherwise | No change. Show the applicable neutral or blocked cue. |
+
+Implement `canPlaceCell(room, state, position)` using the full cell rectangle. Require containment in the room and no positive interior overlap with walls, doors of either state, directional passages, bridges, shutters, relay regions, the machine, the exit, sockets, or another ground cell. Placement on a plate is legal and has no effect on its occupancy. The movement sweep ignores all cells. Installed cells remain in their socket until rewind or restart. Keep both types visually distinguishable through a symbol and color.
+
+The rules for replay verify the specified action and target against the staged state at the recorded actor's boundary pose. They do not select a substitute target. For pickup match the same ground cell in reach and free hands. For drop match the exact held cell and recorded placement, which must equal the actor center and pass the placement predicate. For install require the exact held cell and named compatible empty socket in reach. Return a stable conflict reason and the blocker ID and rectangle when a required action fails. A live attempt directly uses the selected action and that same effect logic.
+
+Check machine priority, fully contained vs partial overlap, hold-One-Space, same-distance ID tie, item in and out of reach, compatible and occupied sockets, all drop regions, and the same ground cell moved to a different but still reachable position. Installed cells affect only their dedicated doors.
+
+### U06.1 and U06.2 Recorded actions and replay scheduling
+
+Add an immutable item event to the track append delta, optional on each successful committed interval. Keep `motions` and activation handling. Store item events by ending tick to avoid padding each track and emit them in `replayInputs` along with motion, births, and retirements.
+
+~~~ts
+type ItemEvent = { readonly tick: Tick; readonly itemId: ObjectId; readonly contact: Vec2 } & (
+  | { readonly kind: "pickup" }
+  | { readonly kind: "drop"; readonly position: Vec2 }
+  | { readonly kind: "install"; readonly socketId: ObjectId }
+);
+~~~
+
+The event belongs to the track actor and `contact` is its recorded target center for display when necessary. Use the ground cell center for pickup, the drop position for drop, and the socket center for install. Extend `stageAppend` to validate that the event tick is the interval’s end and coordinates are safe integers or, for a derived socket center, exact halves. Freeze copied event values when sealing. Empty-event tracks continue to work. `stageSeal` rejects an item action on the activation boundary. `replayInputs` attaches actor IDs and orders actions by ID. Duplicate or structurally invalid events return the track diagnostic.
+
+### U04.1–U04.4, U05.1–U05.2, U07.1–U07.3 Object state and tick sequencing
+
+1. In `types.ts` add the readonly `RoomSnapshot.cells` map. Include it in `emptySnapshot`, history copies, branch staging, and frozen views. Copy nested positions, and derive socket and holder occupancy from the map. Attempt replacement always recreates the map from the room definition.
+2. In `simulation.ts` plan motion against start-of-interval solids. Complete the existing sweep, replay retirement and birth tests before object action resolution. A retiring actor with inventory is a diagnostic. A birth has no inventory or action on its arrival boundary.
+3. Stage the ending item map, apply required replay events in ID order, and stop on the first failed required action. For a legal replay whose action is blocked by the current world, return a timeline break at the ending tick with fraction zero. Display the final avatar poses and pre-action object state. Add an item or socket blocker kind where necessary. Include the intended target marker if the current target location is missing or elsewhere. A snapshot that violates structure or a track that names an undefined object is a diagnostic.
+4. After all required events pass, determine live exit eligibility. If it wins, skip the live Space action. Otherwise resolve the action against the staged item state. A permitted object action becomes `StepResult.liveItemEvent`. A permitted rewind becomes `liveActivation`. Both cannot be present. Call the puzzle boundary resolver with the resulting item map and derive socket doors before returning the success proposal.
+5. In `session.ts` pass the optional item event into the track append and stage it with the next snapshot. Commit only when both staged writes remain valid. Rewind seeks the entire history snapshot and rebuilds the roster before publishing either. Verify restored cell IDs, location variants, one item per active holder or socket, and consistency between installed items and dedicated door state. Match holder IDs directly to the reconstructed roster, including an old live version that is now a replay. Reject an orphan holder or duplicate location as a diagnostic. Keep the newly controlled avatar empty. A bad landing does not publish the new branch.
+
+Cover successful positive and pre-entry rewinds through pickup, drop and install, a two-rewind handoff, contested pickup by two replays, a live attempt after a replay already took the item, incompatible or occupied socket, blocked recorded drop with no partial action commit, corrupt ownership data, and a pending replay effect on the same boundary as live exit. Verify clock, door, and visible state after restart.
+
+### U10.1–U10.2 Machine duration, contextual help, and object artwork
+
+Remove the Destination row from `index.html`, `previewTick` from the outward session view, and `rewindTarget` from scene/HUD bindings. Keep the actual rewind calculation inside the session. Format the fixed duration from integer ticks once per projection. Prefer `11 s` for whole seconds and an exact decimal for durations representable in hundredths, such as `2.05 s`. Prefix rounded durations with `≈` when a tick fraction cannot be shown exactly in hundredths. Keep the existing pre-entry countdown and the sidebar duration.
+
+Use a measured Canvas text fit against the machine rectangle plus a solid high-contrast backing. Reserve its top label area and render the duration above avatar markers when necessary. Verify mixed orientations and the shortest and longest supported durations on a desktop-size viewport. Use the interaction selector with the committed snapshot and live pose for the `machine-ready` line, and add a carry indicator near it. In a frozen view suppress actionable cues except R. Project cells onto their ground point, carrier, or installed socket. Draw the cell/socket matching symbols and failure highlights after projecting the frozen snapshot. Check no stale cue or inventory display following failure, rewind, restart, or room advance.
+
+### U03.4 Expansion layout and solution fixtures
+
+Use the existing 256-unit tiles, 64-unit avatar half-extents, 16-unit pair inset, and 12 units per tick. The briefs below describe traversable connections between chambers. Build continuous walls around each chamber and corridor so links in the brief are the only paths between chambers. A one-way link has a passage occupying its whole opening. Put the machine in a hub with at least two separate approaches in replay rooms. Provide rest and waiting bays off recorded lanes. Use 1-tile openings for single-lane gates and separate bridge lanes by at least a tile. Check the avatar footprint at every corner. Put pickup, drop, and socket positions on clear floor inside the appropriate chamber. The fixture for each retained room must contain exact geometry, a tick schedule, checkpoint assertions, and the blocking case before the room can ship.
+
+In the table, a gate named after a socket stays open after installation. A pressure gate opens while a version holds its remote plate. Where both types are required, use separate gates in series. Keep plates several tiles from their gates and put the exit behind the last gate so a live avatar alone cannot step off a required plate and walk into its gate. Keep the planned solution and supported alternatives distinct. For a room that teaches an optional strategy, verify the intended route and record viable alternative solutions during review.
+
+| Position and stable room ID | Layout and intended route | Blocking case and timing |
+|---|---|---|
+| 11 `power-up` | Hub → ground cell → matching socket → socket gate → exit, on an L-shaped corridor. Put the machine on an offshoot at the hub. Pick up and install the cell before proceeding. | Walking to the gate with a cell still in hand stops at the gate. A matching installation opens it at the next boundary. |
+| 12 `matching-circuit` | Two labeled side bays off the hub contain distinct cells. Two separate sockets sit at the entrance to the shared exit corridor. Their gates are in series. Carry and install each cell, returning through the hub for the other. | Either single install leaves the other gate closed. Approaching with the mismatched cell yields the incompatibility cue and preserves inventory. |
+| 13 `handoff` | From the hub, an upper one-way loop leads through the cell bay to an exchange alcove. The courier drops there, then follows a separate return through a remote plate to the machine. A lower approach from the machine reaches the alcove without entering the courier lane. The live avatar picks up and installs the cell at a socket beyond the plate gate, then exits. | No cell is available at the exchange before the drop. The plate gate stops a solo courier. The starting layout and schedule below target a drop at 180, a plate hold through 440, and activation at 600. |
+| 14 `return-service` | Extend the directed path pattern from Service Tunnel. One path leads from the hub through a cell and an eastbound opening to a socket bay. A westbound return branches past a remote plate and leads back to the machine. From the hub, the live shortcut to the exit requires both the socket gate and the pressure gate. Record the installation and a plate hold before taking the return. Rewind before installation, then wait off the courier lane and cross on the replay. | An open socket gate alone leaves the pressure gate shut. The westbound route must block outbound entry. Give the live route at least a second of slack at the pressure gate in the reference fixture. |
+| 15 `power-and-pressure` | The hub's socket opens a gate to a divided corridor. A south branch contains the remote plate and a return path. A north branch passes the pressure gate to the exit. Install before the target tick, then record the south route and a plate hold. Activate after returning to the hub and land after installation but before the plate hold. | Check the installed cell and the open first gate immediately at the destination. Missing the hold clips at the second gate. Make the branches far enough apart for two versions to pass without grazing. |
+| 16 `timed-delivery` | West hub and cell, periodic shutter in the sole eastern approach, waiting bay before the shutter, socket beyond it, and a one-way return from the socket wing. The exit branches on the hub side behind the socket gate. Carry the cell through the shutter, install, circle back, then take the newly opened branch. | The return cannot be entered from the hub. With the shutter closed, an avatar holding a cell can wait off the crossing path. Start tuning at a 480-tick period with 240 ticks open and measure a usable arrival window. |
+| 17 `bridge-relay` | Two-lane bridge to the far wing, plus a separate westbound return. The first courier carries the hub cell across one lane, installs it in the far wing, holds a distant plate, and returns to the machine. After a rewind before the crossing, the live avatar uses the other lane and both gate signals to reach the exit. | Waiting for the courier to leave the bridge before entering it collapses the bridge. Crossing alone leaves the plate gate closed. Use an initial schedule with a full second of overlapping bridge occupancy and a clear separation between lanes. |
+| 18 `two-deliveries` | North and south courier lanes have distinct cells, matching sockets, and return routes through their own remote plates. Two socket gates in series lead to a split gate whose two halves require both plates. Record each courier delivering its own cell and holding its own plate. The live avatar follows a third route after the second rewind. | Either missing socket or plate blocks the exit. Start with a 1,200-tick rewind and activations near 840 and 440, landing near −360 and −760. Aim for first plate hold 240–600 and second 200–370, with live entry around 310. Confirm both delivery events execute and both crossings back to the machine occur with empty hands. |
+| 19 `keep-the-route-clear` | The courier crosses a central junction to the pickup bay, installs along a narrow north lane, holds a remote plate, and returns to the machine. The live avatar approaches a relay in a separate south lane. The relay opens a shortcut to the exit route behind the courier's socket and pressure gates. | Missing the relay blocks the shortcut. Taking the same narrow junction on the courier's approach creates a paired collision. Taking or relocating its cell before the recorded pickup freezes at the cell action instead. Leave a waiting place away from both routes. |
+| 20 `last-light` | Hub and cell bay lead via a directed courier lane to an exchange alcove. The courier drops, holds a remote plate along a separate return, then rewinds. The live lane reaches the alcove after the drop. Carry the cell through the plate gate, install it at a socket, and wait in a bay before a periodic shutter that guards the final exit. | The two avatars cannot occupy the exchange simultaneously. A missed hold blocks the plate gate. A missing installation blocks access to the shutter. Tune the plate and pickup schedule independently of the shutter wait so a small delay at the shutter cannot invalidate the whole solution. |
+
+Start the authored Handoff fixture with a 20 × 12-tile room, entry at (2, 3) and machine at (2, 9), rewinding 720 ticks. Use a vertical divider from x=4 to x=5 with three one-tile openings centered at y=3, 6, and 9. The first two openings are eastbound and the last is westbound. The cell starts at (5.75, 3). The drop point is (8, 4) and the distant plate is centered at (8, 8). The plate gate fills the sole y=3.5–4.5 opening in the x=13–14 divider. Put the socket at (15, 4), its gate in the sole matching opening at x=16–17, and the exit at (18, 4). Use one-tile-square machine, plate, socket, and exit regions.
+
+Record east for 80 ticks, wait 20 with Space on the last tick, then travel east 48 and south 21. Wait 11 with Space on the last tick to drop at tick 180. Travel south 85 to the plate, wait through tick 440, then south 22 and west 128. Wait ten ticks with Space on the last tick to activate at 600. After landing at −120, use north 64 and east 160 through the lower approach. Travel north 43 at x=9.5, wait until tick 204, then west 32 and use Space on the next tick. Follow y≈4 east through the pressure gate, insert at the socket, and continue east to exit. This schedule is an authoring starting point. Confirm the exact events, the pressure-gate margin, and the failed solo crossing when implementing the room.
+
+Use a separate synthetic fixture to test two rewinds with short controlled paths. A cell is picked up at 100, dropped at 160, and the first avatar activates at 600 with a 720-tick rewind. The next version starts at −120, picks up at 210, installs at 300, and activates at 500. Land at −220. At 160 require the first recording to put the one cell on the ground. At 210 require the second recording to take it, and at 300 require the same cell installed. Keep the final live avatar in a safe bay throughout.
+
+### Verification and implementation order
+
+| Integration | Unit coverage |
+|---|---|
+| I14 | U12.1, U01.1, U03.2, U04.1/U04.4 checkpoint selection, transition, and restart |
+| I15 | U01.1, U02.2, U04.2, U07.2, U09.4, U10.1–U10.2 controls and cues |
+| I16 | U03.1, U04–U07, U08.1, U09.4, U10.1–U10.2 state, timing, and failure attribution |
+| I17 | U03.2/U03.4, U10.1, U11.1–U11.2, U12.1 campaign completion and delivery |
+
+Build and test the checkpoint and display changes independently of inventory. Add the schema, pure interaction rules, and snapshot/replay changes next. Integrate those rules in the session and host before authoring the expanded rooms. Update existing tests that rely on the removed destination display or a hard-coded production length. Preserve existing fixture assertions for the physical rewind destination and first-playable teaching sequence. Use the accepted campaign as one exact route run and one Chromium keyboard run beneath the repository prefix.

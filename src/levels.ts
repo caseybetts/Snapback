@@ -1,8 +1,9 @@
 import {
-  TICK_RATE, type Diagnostic, type MovementConfig, type Rect, type Region,
+  TICK_RATE, type CellDefinition, type CellLocation, type Diagnostic, type MovementConfig, type ObjectId, type Rect, type Region, type SocketDefinition,
   type Result, type RoomDefinition, type Solid, type ValidatedLevelPack, type Vec2,
 } from "./types.js";
 import { contains, overlapsInterior } from "./geometry.js";
+import { canPlaceCell } from "./interactions.js";
 
 export interface RoomAsset {
   id: string;
@@ -19,6 +20,8 @@ export interface RoomAsset {
   relays?: readonly (Region & { doorId: string })[];
   bridges?: readonly Region[];
   shutters?: readonly (Region & { periodTicks: number; openTicks: number; phaseOffsetTicks: number })[];
+  cells?: readonly CellDefinition[];
+  sockets?: readonly SocketDefinition[];
   movement: MovementConfig;
 }
 
@@ -203,6 +206,28 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
     return Object.freeze({ ...region(value, field), periodTicks, openTicks, phaseOffsetTicks });
   }));
 
+  const cells = Object.freeze((room.cells === undefined ? [] : array(room.cells, "cells")).map((value, index) => {
+    const field = `cells.${index}`;
+    const rawCell = record(value, field);
+    const id = identifier(rawCell.id, field + ".id");
+    requireValue(!ids.has(id), field + ".id", "Object IDs must be unique."); ids.add(id);
+    const type = identifier(rawCell.type, field + ".type");
+    const initialPosition = point(rawCell.initialPosition, field + ".initialPosition");
+    return Object.freeze({ id, type, initialPosition });
+  }));
+  const socketDoorIds = new Set<ObjectId>();
+  const sockets = Object.freeze((room.sockets === undefined ? [] : array(room.sockets, "sockets")).map((value, index) => {
+    const field = `sockets.${index}`;
+    const rawSocket = record(value, field);
+    const socket = region(value, field);
+    const accepts = identifier(rawSocket.accepts, field + ".accepts");
+    const doorId = identifier(rawSocket.doorId, field + ".doorId");
+    const door = doors.find(item => item.id === doorId);
+    requireValue(door && !door.initialOpen && !plates.some(item => item.doorId === doorId) && !relays.some(item => item.doorId === doorId) && !socketDoorIds.has(doorId), field + ".doorId", "Socket requires its own initially closed door.");
+    socketDoorIds.add(doorId);
+    requireValue(cells.some(cell => cell.type === accepts), field + ".accepts", "Socket type must match a room cell.");
+    return Object.freeze({ ...socket, accepts, doorId });
+  }));
   const machineRaw = record(room.machine, "machine");
   const seconds = machineRaw.rewindSeconds;
   requireValue(typeof seconds === "number", "machine.rewindSeconds", "Expected a duration in seconds.");
@@ -220,7 +245,14 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
   const landing = footprint(point(machineRaw.activationCenter, "machine.activationCenter"), movement, "machine");
   requireValue(contains(machine.rect, landing) && !walls.some(wall => overlapsInterior(wall.rect, landing)),
     "machine.activationCenter", "Expected a clear pose wholly inside the machine.");
-
+  for (let index = 0; index < sockets.length; index++) {
+    const socket = sockets[index]!;
+    requireValue(!walls.some(item => overlapsInterior(item.rect, socket.rect)) && !doors.some(item => overlapsInterior(item.rect, socket.rect)) &&
+      !passages.some(item => overlapsInterior(item.rect, socket.rect)) && !bridges.some(item => overlapsInterior(item.rect, socket.rect)) &&
+      !shutters.some(item => overlapsInterior(item.rect, socket.rect)) && !relays.some(item => overlapsInterior(item.rect, socket.rect)) &&
+      !overlapsInterior(exit.rect, socket.rect) && !overlapsInterior(machine.rect, socket.rect) && !overlapsInterior(entryBox, socket.rect) &&
+      !sockets.slice(0, index).some(other => overlapsInterior(other.rect, socket.rect)), `sockets.${index}.rect`, "Socket overlaps an obstacle or another socket.");
+  }
   const mechanicRegions = [
     ...passages.map((item, index) => ({ item, field: `passages.${index}` })),
     ...relays.map((item, index) => ({ item, field: `relays.${index}` })),
@@ -244,12 +276,19 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
     }
   }
 
-  return Object.freeze({
+  const parsed: RoomDefinition = Object.freeze({
     id: roomId,
     title: identifier(room.title, "title"),
     hint: identifier(room.hint, "hint"),
-    bounds, walls, entry, machine, exit, plates, doors, passages, relays, bridges, shutters, movement,
+    bounds, walls, entry, machine, exit, plates, doors, passages, relays, bridges, shutters, cells, sockets, movement,
   });
+  const initialCells: Record<ObjectId, CellLocation> = Object.create(null);
+  for (const [index, cell] of cells.entries()) {
+    requireValue(canPlaceCell(parsed, initialCells, cell.initialPosition),
+      `cells.${index}.initialPosition`, `Cell "${cell.id}" has an obstructed starting position.`);
+    initialCells[cell.id] = { kind: "ground", position: cell.initialPosition };
+  }
+  return parsed;
 }
 
 export function loadLevelPack(asset: unknown, tickRateHz = TICK_RATE): Result<ValidatedLevelPack, Diagnostic[]> {

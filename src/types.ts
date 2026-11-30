@@ -63,6 +63,19 @@ export interface Region {
   readonly rect: Rect;
 }
 
+export interface CellDefinition { readonly id: ObjectId; readonly type: string; readonly initialPosition: Vec2 }
+export interface SocketDefinition extends Region { readonly accepts: string; readonly doorId: ObjectId }
+export type CellLocation =
+  | { readonly kind: "ground"; readonly position: Vec2 }
+  | { readonly kind: "carried"; readonly avatarId: AvatarId }
+  | { readonly kind: "installed"; readonly socketId: ObjectId };
+export type ItemEvent = { readonly tick: Tick; readonly itemId: ObjectId; readonly contact: Vec2 } & (
+  | { readonly kind: "pickup" }
+  | { readonly kind: "drop"; readonly position: Vec2 }
+  | { readonly kind: "install"; readonly socketId: ObjectId }
+);
+export type ReplayItemAction = ItemEvent & { readonly actorId: AvatarId };
+
 export interface RoomDefinition {
   readonly id: string;
   readonly title: string;
@@ -78,6 +91,8 @@ export interface RoomDefinition {
   readonly relays: readonly (Region & { readonly doorId: ObjectId })[];
   readonly bridges: readonly Region[];
   readonly shutters: readonly (Region & { readonly periodTicks: Tick; readonly openTicks: Tick; readonly phaseOffsetTicks: Tick })[];
+  readonly cells: readonly CellDefinition[];
+  readonly sockets: readonly SocketDefinition[];
   readonly movement: MovementConfig;
 }
 
@@ -100,6 +115,7 @@ export interface RoomSnapshot {
   readonly latchedRelayIds: readonly ObjectId[];
   readonly bridges: Readonly<Record<ObjectId, BridgeState>>;
   readonly shutters: Readonly<Record<ObjectId, ShutterState>>;
+  readonly cells: Readonly<Record<ObjectId, CellLocation>>;
 }
 
 export interface Activation {
@@ -115,6 +131,7 @@ export interface ReplayStep {
   readonly motions: readonly AvatarMotion[];
   readonly births: readonly AvatarPose[];
   readonly terminals: readonly TerminalEvent[];
+  readonly itemActions: readonly ReplayItemAction[];
 }
 
 export interface TimelineBreak {
@@ -122,8 +139,10 @@ export interface TimelineBreak {
   readonly fraction: Fraction;
   readonly affectedId: AvatarId;
   readonly affectedRole: AvatarRole;
-  readonly blockerKind: "avatar" | "wall" | "door" | "machine" | "passage" | "bridge" | "shutter";
+  readonly blockerKind: "avatar" | "wall" | "door" | "machine" | "passage" | "bridge" | "shutter" | "item" | "socket";
   readonly blockerId: AvatarId | ObjectId;
+  readonly targetRect?: Rect;
+  readonly reason?: string;
   readonly snapshot: RoomSnapshot;
   readonly avatars: readonly AvatarPose[];
 }
@@ -143,7 +162,8 @@ export type Result<T, E = Diagnostic> =
 
 export type StepResult =
   | { readonly kind: "success"; readonly nextSnapshot: RoomSnapshot; readonly motions: readonly AvatarMotion[];
-      readonly nextAvatars: readonly AvatarPose[]; readonly liveExit: boolean; readonly liveActivation: Activation | null }
+      readonly nextAvatars: readonly AvatarPose[]; readonly liveExit: boolean; readonly liveActivation: Activation | null;
+      readonly liveItemEvent?: ItemEvent }
   | { readonly kind: "break"; readonly failure: TimelineBreak }
   | { readonly kind: "diagnostic"; readonly diagnostic: Diagnostic };
 
@@ -163,7 +183,6 @@ export interface SessionView {
   readonly avatars: readonly AvatarPose[];
   readonly levelIndex: number;
   readonly levelCount: number;
-  readonly previewTick?: Tick;
   readonly failure?: TimelineBreak;
   readonly diagnostic?: Diagnostic;
 }

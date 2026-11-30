@@ -23,8 +23,13 @@ function copySnapshot(s: RoomSnapshot): RoomSnapshot {
   for (const key of Object.keys(s.bridges ?? {}).sort()) bridges[key] = Object.freeze({ ...s.bridges[key]! });
   const shutters: Record<string, { readonly open: boolean; readonly deferred: boolean }> = Object.create(null);
   for (const key of Object.keys(s.shutters ?? {}).sort()) shutters[key] = Object.freeze({ ...s.shutters[key]! });
+  const cells: Record<string, import("./types.js").CellLocation> = Object.create(null);
+  for (const key of Object.keys(s.cells ?? {}).sort()) {
+    const location = s.cells[key]!;
+    cells[key] = location.kind === "ground" ? Object.freeze({ kind: "ground", position: Object.freeze({ ...location.position }) }) : Object.freeze({ ...location });
+  }
   return Object.freeze({ tick: s.tick, heldPlateIds: Object.freeze([...s.heldPlateIds]), doors: Object.freeze(doors),
-    latchedRelayIds: Object.freeze([...(s.latchedRelayIds ?? [])]), bridges: Object.freeze(bridges), shutters: Object.freeze(shutters) });
+    latchedRelayIds: Object.freeze([...(s.latchedRelayIds ?? [])]), bridges: Object.freeze(bridges), shutters: Object.freeze(shutters), cells: Object.freeze(cells) });
 }
 
 export function createHistory(room: RoomDefinition, initial: RoomSnapshot): RoomHistory {

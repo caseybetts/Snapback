@@ -1,7 +1,8 @@
 # Snapback system design
 
 **Status:** Post-demo system design for review  
-**Requirements baseline:** [Requirements.md](Requirements.md), R01–R29  
+**Requirements baseline:** [Requirements.md](Requirements.md), R01–R29 and the six Post First Playtest bullets mapped to R30–R35 below
+
 **V-model stage:** System and architectural design, paired with system verification and subsystem integration planning
 
 ## 1. Player experience and system boundary
@@ -134,3 +135,60 @@ Package the entry page, stylesheet, JavaScript modules, artwork, and all room da
 | S11 | R27, R11, R15–R17, R21–R22, R24 | Exercise all four mechanics in authored puzzles. Check traversal in both directions, relay persistence, bridge handoff and collapse, and shutter closure while occupied. Compare object state before and after ordinary rewind, rewind across tick zero, and restart. Show successful replay after a compatible world change and a highlighted break when a changed obstacle blocks a recorded path. |
 | S12 | R28, R06, R20 | Check an unobstructed cardinal step in every room at 12 world units per tick. Verify recorded motion reproduces that speed. Recheck The Crossing’s timing margin and Double Lock’s two-replay solution on the shared setting. |
 | S13 | R29, R23, R26 | Serve the production build from a repository subpath with no game assets at the host root. Open that URL in a fresh desktop browser session and finish the ten-room campaign with the keyboard. Confirm every requested game resource loads from the packaged site. |
+
+## 9. Post First Playtest system design
+
+This section defines the target for the next release. R30–R35 identify the six bullets in “Post First Playtest” in their listed order. The ten-room campaign and S09–S13 above describe the previous release. S14–S19 verify this release and the earlier gameplay rules still apply. [Requirements](Requirements.md)
+
+| ID | Requirement |
+|---|---|
+| R30 | Use each room as a checkpoint. Start a fresh attempt in that room on R, refresh, or reopening on the same browser profile. |
+| R31 | Put the fixed rewind duration on the machine, large enough to read from elsewhere in the room. |
+| R32 | Use Space for one context-sensitive interaction with the machine or a puzzle object. |
+| R33 | Remove the sidebar Destination field. |
+| R34 | Add objects the avatar can pick up and use to solve puzzles. |
+| R35 | Target 20 total levels. Keep only rooms that meet the puzzle quality criteria below. |
+
+### Room checkpoints and restart
+
+The first ten room IDs and campaign order carry forward. The current room is the checkpoint, with a fresh attempt whenever the player enters or reloads it. R immediately resets that attempt while playing, frozen, or showing completion. Keep browser progress as the stable room ID under a versioned key scoped to this game and repository path. Write the checkpoint when a new room becomes active and read it before creating the initial session. A refresh discards the attempt, including its clock, recordings, carried objects, and puzzle state. Refresh after completing the final room starts a fresh attempt in that room. An unknown or unreadable checkpoint starts the first room. If storage is unavailable, the game still runs and R resets the current room in that session. A valid live exit retains its immediate effect under R14.
+
+### Machine and interaction cues
+
+Show the authored duration in seconds on the machine itself, for example **11 s**. Give the number the largest available type on the machine and prioritize it over decorative labels. Keep it visible even when the machine is occupied. The sidebar retains the rewind duration, interaction help, replay count, pre-entry countdown, and failure information. Remove the absolute destination readout. Show a short cue for the action currently available with Space and indicate whether the live avatar is carrying an object. Arrows, Space, and R remain the desktop keyboard controls.
+
+### Portable objects and replay semantics
+
+Use one initial object family, a portable power cell, and a compatible socket that latches a linked door on insertion. Each cell has a stable room-local ID and precisely one state: at a point on the ground, held by one avatar version, or installed in one socket. Each avatar can carry one cell. Ground cells are interaction targets and avatars can walk across them. Cells exert no pressure on plates and have no effect on doorway occupancy. Existing plates and floor relays still respond to avatar occupancy automatically. The socket holds its door open after installation during that course of events. Rewinding restores object locations, holders, and installations with the room snapshot. Restart returns all cells and sockets to their authored starting state.
+
+Resolve one Space edge at the end of movement. A fully contained live avatar has machine priority. It can rewind with empty hands. If carrying, the cue tells it to step outside and drop or use the cell. Outside the machine, Space picks up a reachable ground cell for an empty-handed avatar. For a holder it installs at a compatible empty socket in reach, or places the cell at its feet if the floor is clear. An unavailable action leaves the state unchanged. A stable selection rule handles more than one reachable target. The cue and action use the same selection. This control set lets players exchange a cell through a deliberate drop and later pickup while keeping rewind activation distinct.
+
+Each successful pickup, drop, or install is recorded at its original boundary with the object and destination, where applicable. Replays repeat those actions against the current room. An unavailable required cell, occupied carrier or socket, or invalid drop breaks the timeline and identifies the replay and object or blocker. Earlier effects from that boundary remain staged until all required actions pass. A change that still permits the recorded action is valid. Apply recorded actions in avatar ID order, then the live Space object action. Derive door state for the next interval after those actions. A denied live action has no timeline penalty. A valid live exit still ends the attempt after checking required events through that boundary. At a rewind, reconstruct historical ownership with the historical version IDs. The newly controlled avatar starts empty-handed. Backing out of a branch never creates a second copy of a cell.
+
+### Campaign expansion
+
+Keep the first ten rooms as the existing teaching sequence. Add the following ten briefs in order. Each room must have an executable solution, introduce a useful decision or combine established rules in a new way, and communicate its goal through the layout and cues. Verify each required interaction with a blocked route or a counterexample. Use a short player review for clarity and timing. Record the evidence per room and bring borderline rooms and any proposed cut to the project owner. Publish the verified campaign length consistently in the HUD, checkpoint handling, and final completion checks.
+
+| Room | Puzzle decision |
+|---|---|
+| 11. Power Up | Pick up a cell and install it at the matching socket to open the only exit route. |
+| 12. Matching Circuit | Read two distinct cell and socket markings and complete both circuits before leaving. |
+| 13. Handoff | Record a cell drop at a marked exchange point, then have the live avatar pick it up after the replay leaves. |
+| 14. Return Service | Take a one-way branch to deliver power and use a separate return corridor to reach the machine. A replay powers the gate while the live avatar takes the crossing route. |
+| 15. Power and Pressure | Install a cell to open one barrier, then use a replay on a remote plate to cross a second barrier. |
+| 16. Timed Delivery | Get a cell through a periodic shutter, install it, and plan a return route around the shutter phase. |
+| 17. Bridge Relay | Hand off bridge occupancy while moving a cell into a remote socket, then leave by a separate route. |
+| 18. Two Deliveries | Coordinate two recorded deliveries of distinct cells and preserve both routes. |
+| 19. Keep the Route Clear | Arrange a relay-assisted shortcut for the live avatar while preserving access to a cell and passage for an earlier courier. |
+| 20. Last Light | Combine a recorded handoff, a remote plate, and a timed final crossing in one readable sequence. |
+
+### System verification
+
+| ID | Requirements | Observable pass condition |
+|---|---|---|
+| S14 | R30, R19, R22 | Advance to a middle room. R during play and after a contradiction starts the same room cleanly. Refresh and reopen from the same site and browser profile. Attempt objects, inventory, and recordings reset with the room. Verify final room, invalid saved ID, and storage failure behavior. |
+| S15 | R31, R33, R15, R18 | At supported desktop sizes read each distinct machine duration before activation, with a live avatar inside and with replays nearby. Check that the Destination row is absent, the signed countdown still works, and measured rewind matches the displayed duration. |
+| S16 | R32, R17, R19 | With keyboard input, use Space to pick up, use, and drop a cell, and to activate the machine with empty hands. The prompt matches the result. A held key acts once. Verify machine priority and R during an object attempt. |
+| S17 | R34, R11, R16, R21–R22 | Clear a socket puzzle and hand a cell from a replay to the live avatar. Rewind through pickup, drop, and install and validate ownership for positive and pre-entry time. Change a cell location to prevent a recorded action and verify a freeze with object attribution. Allow a compatible change while active recordings continue. |
+| S18 | R35, R03–R04, R14, R26 | Clear the verified expanded campaign and verify the final room, count, and saved progress. Exercise the use of all distinct level decisions. Review new rooms for teaching sequence, timing, and alternate routes before release. |
+| S19 | R29, R30, R33, R35 | Serve the compiled package under a repository path, load and resume an advanced room, and complete the campaign with the keyboard. Check the site’s checkpoint key is isolated from other project paths on the same host. |

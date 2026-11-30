@@ -14,8 +14,10 @@ export function emptySnapshot(room: RoomDefinition, tick: number): RoomSnapshot 
   const shutters = Object.fromEntries(room.shutters.map(shutter => [shutter.id, Object.freeze({
     open: shutterPhase(tick, shutter) < shutter.openTicks, deferred: false,
   })]));
+  const cells = Object.create(null) as Record<ObjectId, import("./types.js").CellLocation>;
+  for (const cell of room.cells) cells[cell.id] = Object.freeze({ kind: "ground", position: Object.freeze({ ...cell.initialPosition }) });
   return Object.freeze({ tick, heldPlateIds: Object.freeze([]), doors: Object.freeze(doors), latchedRelayIds: Object.freeze([]),
-    bridges: Object.freeze(bridges), shutters: Object.freeze(shutters) });
+    bridges: Object.freeze(bridges), shutters: Object.freeze(shutters), cells: Object.freeze(cells) });
 }
 
 export function heldPlates(room: RoomDefinition, avatars: readonly AvatarPose[]): ReadonlySet<ObjectId> {
@@ -46,10 +48,19 @@ export function reconcileDoors(
 ): DoorResolution {
   const doors: Record<ObjectId, DoorState> = Object.create(null);
   const footprints = avatars.map(avatar => avatarFootprint(avatar, room));
+  const installedSockets = new Set<ObjectId>();
+  for (const cell of Object.values(prior.cells ?? {})) {
+    if (cell.kind === "installed") installedSockets.add(cell.socketId);
+  }
   for (const door of room.doors) {
     const relay = room.relays.find(item => item.doorId === door.id);
     if (relay) {
       doors[door.id] = Object.freeze({ open: latchedRelayIds.has(relay.id), deferred: false });
+      continue;
+    }
+    const socket = room.sockets.find(item => item.doorId === door.id);
+    if (socket) {
+      doors[door.id] = Object.freeze({ open: installedSockets.has(socket.id), deferred: false });
       continue;
     }
     const plateHeld = room.plates.some(plate => plate.doorId === door.id && held.has(plate.id));
@@ -82,5 +93,5 @@ export function resolvePuzzleBoundary(room: RoomDefinition, prior: RoomSnapshot,
     shutters[shutter.id] = Object.freeze({ open: commanded || deferred, deferred });
   }
   return Object.freeze({ tick, heldPlateIds: doorResult.heldPlateIds, doors: doorResult.doors,
-    latchedRelayIds: Object.freeze([...latched].sort()), bridges: Object.freeze(bridges), shutters: Object.freeze(shutters) });
+    latchedRelayIds: Object.freeze([...latched].sort()), bridges: Object.freeze(bridges), shutters: Object.freeze(shutters), cells: prior.cells });
 }

@@ -48,11 +48,17 @@ function browserHarness() {
   };
   const old = {
     window: globalThis.window, document: globalThis.document,
+    Image: globalThis.Image,
     requestAnimationFrame: globalThis.requestAnimationFrame,
     cancelAnimationFrame: globalThis.cancelAnimationFrame,
   };
   globalThis.window = windowStub;
   globalThis.document = documentStub;
+  globalThis.Image = class MockImage {
+    complete = true;
+    naturalWidth = 64;
+    set src(value) { this.url = value; }
+  };
   globalThis.requestAnimationFrame = fn => { const id = nextRaf++; rafs.set(id, fn); return id; };
   globalThis.cancelAnimationFrame = id => rafs.delete(id);
   return {
@@ -179,7 +185,7 @@ test('U01.1 restart runs before a step is due and a rewind draws the landing bef
     const session = {
       step() {
         steps++;
-        view = { ...entry, tick: -60, previewTick: -720 };
+        view = { ...entry, tick: -60 };
         return 'rewound';
       },
       restart() { restarts++; view = entry; return 'restarted'; },
@@ -287,7 +293,7 @@ test('U10.1 scene projection is deterministic, ordered, and leaves source view u
   assert.equal(view.snapshot.tick, before.snapshotTick);
   assert.deepEqual(view.avatars[0].position, before.avatar);
   assert.equal(a.avatars.at(-1).role, 'live');
-  assert.equal(a.rewindTarget, '−10.98 s');
+  assert.equal(a.rewindDuration, '11 s');
   assert.equal(a.countdown, '');
   assert.equal(formatTick(-1), '−0.02 s');
   const resized = buildScene(view, { width: 360, height: 240, pixelRatio: 2 });
@@ -313,8 +319,7 @@ test('U10.1 completion HUD reports the actual size of a one-room level pack', ()
   const scene = buildScene({ ...view, mode: 'game-complete', levelCount: 1 }, { width: 720, height: 480 });
   assert.equal(scene.status, 'Escaped');
   assert.equal(scene.level, 'Room 1 of 1');
-  assert.doesNotMatch(scene.detail, /both rooms/i,
-    'a one-room completion view must not claim that two rooms were cleared');
+  assert.equal(scene.detail, 'You cleared every room. Press R to replay the final room.');
 });
 
 test('U10.2 renderer scales integer geometry and writes only text HUD fields', () => {
@@ -344,7 +349,7 @@ test('U10.2 rendered overlaps keep the live avatar in front and use text for aut
   try {
     renderFrame(browser.ctx, browser.hud, scene, 0);
     const labels = browser.calls.filter(call => call[0] === 'fillText').map(call => call[1]);
-    assert.ok(labels.indexOf('7') !== -1 && labels.indexOf('7') < labels.indexOf('NOW'));
+    assert.ok(labels.indexOf('V7') !== -1 && labels.indexOf('V7') < labels.indexOf('LIVE'));
     assert.equal(browser.elements.get('room-hint').textContent, room.hint);
     assert.equal(Object.hasOwn(browser.elements.get('room-hint'), 'innerHTML'), false);
   } finally { browser.restore(); }

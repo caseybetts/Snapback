@@ -121,3 +121,34 @@ node --test --test-isolation=none --test-reporter=tap tests/postdemo-room-routes
 ```
 
 This reruns the ten positive route fixtures, the Double Lock gate check, and the corrected UT04 regression against the compiled build.
+
+## Post First Playtest unit run (R30–R35)
+
+**Run date** November 29, 2026
+
+**Final result** 135 passed, 0 failed, 0 skipped. Build, schema, interaction and route checks ran on Node.js 26.13.0 with npm 11.20.0.
+
+The first run against the implemented round compiled successfully and reported 91 passes and eight assertion or harness failures. The stale expectations assumed the earlier campaign order and size, the removed Destination preview, or a different artwork renderer and browser API surface. The updated tests retain the earlier teaching fixture, physical rewind destination, and avatar draw-order checks. They exercise room progression by stable ID and include the expanded pack.
+
+| Coverage | Evidence |
+|---|---|
+| R30 checkpoint storage | The adapter selects the canonical room, scopes keys by repository path, ignores malformed, old and unknown records, and tolerates storage access, read and write failures. [Checkpoint and interface checks](tests/round-interface.test.mjs) |
+| R31/R33 time label and removed Destination | Fixed whole, fractional and approximate durations format correctly. The removed field is absent from the page and scene. The timeline test still verifies the exact physical landing tick. [Interface checks](tests/round-interface.test.mjs) · [Timeline checks](tests/timeline.test.mjs) |
+| R32/R34 contextual actions, recorded events and snapshots | Machine priority, pickup ties, occupied sockets, every reserved floor region, legal plate placement, and replay pickup of a relocated but still reachable cell. History isolates nested cell positions. Sparse actions are immutable and associated with ending tick and actor. A failed action preserves the pre-action item state. [Item checks](tests/round-items.test.mjs) |
+| R34/R35 content validation and progression | Original rooms normalize absent item data. New item assets are detached and immutable. Invalid IDs, positions, socket types and door ownership are rejected. Progression uses the explicit count and order. [Schema and progression checks](tests/levels.test.mjs) · [Campaign baseline](tests/postdemo-content-history.test.mjs) |
+| R35 authored room routes | Each expansion room clears on an exact input schedule. Crossings, gate combinations, collision cases and phase-dependent alternatives are covered below. [Route checks](tests/expansion-room-routes.test.mjs) · [Shared schedules](scripts/round-campaign-routes.mjs) |
+
+| Room | Verified route and counterexample |
+|---|---|
+| Power Up | Installs at tick 141 and clears at 328. Walking to the gate while holding the cell clips at the gate. |
+| Matching Circuit | Installs at 215 and 559, then clears at 757. A wrong socket keeps the cell in hand. One installation leaves the second gate closed. |
+| Handoff | Drop at 180, hold the plate through 440, activate at 600 and land at −120. The live avatar picks up at 237, installs at 387 and exits at 436. A solo courier stops at the plate gate. |
+| Return Service | Lands at 207 with the replay carrying the cell. The recorded install at 258 opens the socket gate and the live version clears at 597. The westbound return blocks outbound entry. Socket power alone cannot open the far pressure gate. The reference route has over one second of slack at gate entry. |
+| Power and Pressure | The install at 130 remains latched at landing tick 225. The separate gate still requires a plate hold. Clear at 615. |
+| Timed Delivery | Holding a cell at the closed shutter clips at tick 151. It reopens at 360. The westbound return blocks outbound entry. Install at 430 and clear at 814. |
+| Bridge Relay | Lands at −68. Both avatars occupy separate lanes continuously from 198 through 258. A delayed route finds the span collapsed and clips. Clear at 744. |
+| Two Deliveries | Lands at −65 and −263, then replays distinct installs at 257 and 386. Two replays hold the plates. Closing any one of the four gates clips the center route. Clear at 620. |
+| Keep the Route Clear | Replays the install at 215, opens the relay from the south and clears at 474. Skipping the relay clips. Entering the courier lane too early breaks on avatar contact. Taking the original cell breaks the recorded pickup at 86. |
+| Last Light | The missing socket stops travel. A delayed route clips at the closed shutter at 585, waits for the opening and clears at 684. An earlier approach reaches an already open window and clears at 479 without waiting. |
+
+Run `npm.cmd test` in PowerShell or `npm test` in other shells. The project uses `--test-isolation=none` because the default runner's child-process isolation failed to spawn in the Windows workspace sandbox. See the [system findings](SystemTesting.md#post-first-playtest-system-run-r30r35) for presentation and room usability.

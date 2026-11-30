@@ -5,7 +5,9 @@ import { applyAppend, canApplyAppend, createTrackBuilder, replayInputs, rosterAt
 import type { SealedTrack, TrackBuilder } from "./replay.js";
 import { simulateStep, validateLanding } from "./simulation.js";
 import { emptySnapshot, resolvePuzzleBoundary } from "./puzzles.js";
+import type { CellLocation } from "./types.js";
 import { successor } from "./levels.js";
+import { canPlaceCell } from "./interactions.js";
 
 function freezeAvatars(avatars: readonly AvatarPose[]): readonly AvatarPose[] {
   return Object.freeze(avatars.map(avatar =>
@@ -41,6 +43,7 @@ function releaseAttempt(attempt: Attempt): void {
   releaseHistory(attempt.history);
   attempt.tracks.length = 0;
   attempt.builder.motions.length = 0;
+  attempt.builder.itemEvents.length = 0;
 }
 
 export class Session implements SessionPort {
@@ -94,7 +97,7 @@ export class Session implements SessionPort {
     const a = this.attempt;
     const liveMotion = result.motions.find(m => m.id === a.liveId && m.role === "live");
     if (!liveMotion) return this.stopWithDiagnostic(diagnostic(a.room, "motions", "Simulation omitted the live avatar path."));
-    const trackDelta = stageTrackAppend(a.builder, a.tick, liveMotion.path);
+    const trackDelta = stageTrackAppend(a.builder, a.tick, liveMotion.path, result.liveItemEvent);
     if (!trackDelta.ok) return this.stopWithDiagnostic(trackDelta.error);
     const historyDelta = stageHistoryAppend(a.history, result.nextSnapshot);
     if (!historyDelta.ok) return this.stopWithDiagnostic(historyDelta.error);
@@ -122,6 +125,8 @@ export class Session implements SessionPort {
     const roster = rosterAt([...a.tracks, sealed.value], destination);
     if (!roster.ok) return this.stopWithDiagnostic(roster.error);
     const live: AvatarPose = Object.freeze({ id: a.nextAvatarId, role: "live", position: Object.freeze({ ...activation.position }) });
+    const ownership = validateCellOwnership(a.room, historical.value, [...roster.value, live], destination);
+    if (!ownership.ok) return this.stopWithDiagnostic(ownership.error);
     const landing = validateLanding({ room: a.room, restored: historical.value, roster: roster.value, live, tick: destination });
     if (landing.kind === "diagnostic") return this.stopWithDiagnostic(landing.diagnostic);
     if (landing.kind === "break") {
@@ -191,10 +196,39 @@ export class Session implements SessionPort {
     const tick = this.failure && this.mode === "broken" ? this.failure.tick : a.tick;
     const snapshot = this.failure && this.mode === "broken" ? this.failure.snapshot : a.snapshot;
     const avatars = this.failure && this.mode === "broken" ? this.failure.avatars : a.avatars;
-    const previewTick = this.mode === "playing" ? rewindDestination(a.tick + 1, a.room) : undefined;
     return Object.freeze({ room: a.room, snapshot, mode: this.mode, tick, avatars, levelIndex: this.levelIndex, levelCount: this.pack.rooms.length,
-      ...(previewTick === undefined ? {} : { previewTick }), ...(this.failure ? { failure: this.failure } : {}), ...(this.diagnosticValue ? { diagnostic: this.diagnosticValue } : {}) });
+      ...(this.failure ? { failure: this.failure } : {}), ...(this.diagnosticValue ? { diagnostic: this.diagnosticValue } : {}) });
   }
+}
+
+function validateCellOwnership(room: RoomDefinition, snapshot: RoomSnapshot, roster: readonly AvatarPose[], tick: number): Result<true> {
+  const fail = (message: string): Result<true> => ({ ok: false, error: { code: "invalid-cell-state", roomId: room.id, tick, field: "snapshot.cells", message } });
+  const cells = snapshot.cells;
+  if (!cells || Object.keys(cells).length !== room.cells.length) return fail("Snapshot cell IDs do not match the room definition.");
+  const availableHolders = new Set(roster.filter(avatar => avatar.role === "replay").map(avatar => avatar.id));
+  const occupiedSockets = new Set<string>();
+  const ground: Record<string, CellLocation> = Object.create(null);
+  for (const definition of room.cells) {
+    const location = cells[definition.id];
+    if (!location) return fail("A room cell has no location.");
+    if (location.kind === "ground") {
+      if (!location.position || !canPlaceCell(room, ground, location.position))
+        return fail("Ground cell position is invalid or obstructed.");
+      ground[definition.id] = location;
+    } else if (location.kind === "carried") {
+      if (!availableHolders.delete(location.avatarId)) return fail("A cell holder is absent or owns more than one cell.");
+    } else if (location.kind === "installed") {
+      const socket = room.sockets.find(item => item.id === location.socketId);
+      if (!socket || socket.accepts !== definition.type || occupiedSockets.has(socket.id)) return fail("Installed cell ownership is invalid or duplicated.");
+      occupiedSockets.add(socket.id);
+    } else return fail("Cell location variant is invalid.");
+  }
+  for (const socket of room.sockets) {
+    const installed = occupiedSockets.has(socket.id);
+    const door = snapshot.doors[socket.doorId];
+    if (!door || door.open !== installed || door.deferred) return fail("Installed cell and socket door state disagree.");
+  }
+  return { ok: true, value: true };
 }
 
 export function createSession(pack: ValidatedLevelPack, room?: RoomDefinition): Result<Session> {

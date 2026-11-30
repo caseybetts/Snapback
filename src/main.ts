@@ -1,3 +1,4 @@
+import { createRoomCheckpoint } from "./checkpoints.js";
 import { installHost } from "./host.js";
 import { KeyboardInput } from "./input.js";
 import { firstRoom, loadLevelPack } from "./levels.js";
@@ -28,22 +29,25 @@ function start(): void {
     showError(loaded.error.map(item => item.message).join("\n"));
     return;
   }
-  const { rooms } = loaded.value;
-  if (rooms.length !== 10 || rooms.some(room => room.movement.speed !== CAMPAIGN_SPEED)) {
-    showError("The campaign needs ten rooms with a shared walking speed.");
+  const pack = loaded.value;
+  if (pack.rooms.some(room => room.movement.speed !== CAMPAIGN_SPEED)) {
+    showError("Campaign rooms must use the same walking speed.");
     return;
   }
-  const created = createSession(loaded.value, firstRoom(loaded.value));
+  const checkpoint = createRoomCheckpoint(new URL("../", import.meta.url).pathname);
+  const room = checkpoint.read(pack) ?? firstRoom(pack);
+  const created = createSession(pack, room);
   if (!created.ok) {
     showError(created.error.message);
     return;
   }
+  checkpoint.save(room.id);
 
   // The renderer uses the plain lab floor until the image is available.
   const floorArt = new Image();
   floorArt.src = new URL("../assets/lab-floor.png", import.meta.url).href;
   const clock = { nowUs: () => Math.round(performance.now() * 1000) };
-  installHost(canvas, hud, created.value, new KeyboardInput(), clock, floorArt);
+  installHost(canvas, hud, created.value, new KeyboardInput(), clock, floorArt, checkpoint.save);
 }
 
 start();

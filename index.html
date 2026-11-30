@@ -29,17 +29,17 @@
           </div>
           <div class="controls" aria-label="Keyboard controls">
             <span><kbd>↑</kbd> <kbd>←</kbd> <kbd>↓</kbd> <kbd>→</kbd> Move</span>
-            <span><kbd>Space</kbd> Rewind</span>
+            <span><kbd>Space</kbd> Interact</span>
             <span><kbd>R</kbd> Restart</span>
           </div>
         </section>
 
         <aside class="panel" id="game-hud" aria-label="Time machine and room instructions">
           <h2>Time machine</h2>
-          <p id="machine-ready" class="machine-ready">Step inside to rewind</p>
+          <p id="machine-ready" class="machine-ready">Move near a cell or socket.</p>
+          <p id="carry-indicator" class="carry-indicator" hidden aria-live="polite"></p>
           <dl class="readouts">
             <div><dt>Rewind by</dt><dd id="rewind-duration">—</dd></div>
-            <div><dt>Destination</dt><dd id="rewind-target">—</dd></div>
             <div><dt>Replays in room</dt><dd id="replay-count">0</dd></div>
             <div id="countdown-row" hidden><dt>Original enters in</dt><dd id="countdown">—</dd></div>
           </dl>

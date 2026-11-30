@@ -5,6 +5,7 @@ import { buildScene } from "../dist/js/presentation.js";
 import { applyAppend, createTrackBuilder, stageAppend, stageSeal } from "../dist/js/replay.js";
 import { levelAsset } from "../dist/js/rooms.js";
 import { createSession } from "../dist/js/session.js";
+import { expansionRoomIds, expansionRoutes } from "../scripts/round-campaign-routes.mjs";
 
 const viewport = { width: 960, height: 540 };
 const gateX = 2496;
@@ -240,11 +241,11 @@ test("I06 a live win stands when a still-pending replay would hit a door one tic
   assert.equal(winner.readView().tick, 1);
 });
 
-test("I11 the shared-speed campaign clears all ten rooms on their known routes and restart resets the relay room", () => {
+test("I11 the original ten rooms clear at shared speed, and restart resets the relay room", () => {
   const game = createGame();
   const roomIds = [
     "crossing", "return-route", "double-lock", "relay-lab", "service-tunnel",
-    "test-span", "load-test", "pulse-chamber", "phase-shift", "final-experiment",
+    "test-span", "load-test", "pulse-chamber", "phase-shift", "final-experiment", "power-up",
   ];
   const expectRoom = index => {
     const view = game.readView();
@@ -253,8 +254,7 @@ test("I11 the shared-speed campaign clears all ten rooms on their known routes a
     assert.equal(view.room.movement.speed, 12, `${view.room.id} uses the campaign speed`);
   };
   const clearAndAdvance = index => {
-    finishEast(game, 700, index === roomIds.length - 1 ? "game-complete" : "room-complete");
-    if (index === roomIds.length - 1) return;
+    finishEast(game, 700, "room-complete");
     assert.equal(game.advanceRoom(), "room-changed");
     expectRoom(index + 1);
     assert.equal(game.readView().tick, 0);
@@ -323,6 +323,42 @@ test("I11 the shared-speed campaign clears all ten rooms on their known routes a
   assert.deepEqual(game.readView().avatars.map(avatar => avatar.role).sort(), ["live", "replay"]);
   route(game, [["east", 46], ["north", 21]]);
   clearAndAdvance(9);
-  assert.equal(game.readView().mode, "game-complete");
+  assert.equal(game.readView().room.id, "power-up");
+  assert.equal(game.readView().mode, "playing");
   assert.equal(game.advanceRoom(), "none");
+});
+
+test("I17 authored expansion routes progress through the production pack and finish with a resettable final room", () => {
+  const directions = { E: "east", W: "west", N: "north", S: "south", I: "idle" };
+  const game = createGame(levelAsset, 10);
+  for (const [index, id] of expansionRoomIds.entries()) {
+    const before = game.readView();
+    assert.equal(before.room.id, id);
+    assert.equal(before.tick, 0);
+    assert.equal(before.levelIndex, 10 + index);
+    assert.equal(before.levelCount, 20);
+    assert.equal(before.avatars.length, 1);
+    assert.ok(Object.values(before.snapshot.cells).every(location => location.kind === "ground"));
+    const finalRoom = index === expansionRoomIds.length - 1;
+    const fixture = expansionRoutes[id];
+    const steps = [fixture.courier, fixture.courierOne, fixture.courierTwo, fixture.liveAfterRewind].flatMap(part => part ?? []);
+    for (const [segment, [direction, count, press]] of steps.entries()) {
+      for (let tick = 1; tick <= count; tick++) {
+        const transition = game.step({ direction: directions[direction], actionPressed: Boolean(press) && tick === count });
+        const endOfRoom = segment === steps.length - 1 && tick === count;
+        if (endOfRoom) assert.equal(transition, finalRoom ? "game-complete" : "room-complete", id);
+        else assert.ok(["none", "rewound"].includes(transition), `${id} interrupted at tick ${game.readView().tick}: ${transition}`);
+      }
+    }
+    assert.equal(game.readView().tick, fixture.checkpoints.exitTick);
+    assert.equal(buildScene(game.readView(), viewport).status, finalRoom ? "Escaped" : "Room cleared");
+    assert.equal(game.advanceRoom(), finalRoom ? "none" : "room-changed");
+  }
+  assert.equal(game.restart(), "restarted");
+  const fresh = game.readView();
+  assert.equal(fresh.room.id, "last-light");
+  assert.equal(fresh.tick, 0);
+  assert.equal(fresh.snapshot.cells["last-cell"].kind, "ground");
+  assert.equal(fresh.snapshot.doors["socket-gate"].open, false);
+  assert.equal(fresh.avatars.length, 1);
 });

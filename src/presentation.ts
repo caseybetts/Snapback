@@ -1,6 +1,8 @@
-import { canActivate, shutterPhase } from "./puzzles.js";
-import { TICK_RATE, type AvatarPose, type Rect, type RoomDefinition, type RoomSnapshot,
+import { shutterPhase } from "./puzzles.js";
+import { selectInteraction } from "./interactions.js";
+import { TICK_RATE, type AvatarPose, type CellLocation, type ObjectId, type Rect, type RoomDefinition, type RoomSnapshot,
   type SessionMode, type SessionView, type Tick } from "./types.js";
+import type { InteractionChoice } from "./interactions.js";
 
 export interface Viewport { readonly width: number; readonly height: number; readonly pixelRatio?: number }
 export interface SceneAvatar { readonly id: number; readonly role: "live" | "replay"; readonly x: number; readonly y: number; readonly halfWidth: number; readonly halfHeight: number }
@@ -9,6 +11,8 @@ export interface ScenePassage { readonly id: string; readonly rect: Rect; readon
 export interface SceneRelay { readonly id: string; readonly rect: Rect; readonly latched: boolean }
 export interface SceneBridge { readonly id: string; readonly rect: Rect; readonly occupied: boolean; readonly collapsed: boolean }
 export interface SceneShutter { readonly id: string; readonly rect: Rect; readonly open: boolean; readonly deferred: boolean; readonly phaseProgress: number | null }
+export interface SceneCell { readonly id: ObjectId; readonly type: string; readonly kind: CellLocation["kind"]; readonly x: number; readonly y: number; readonly socketId?: ObjectId; readonly avatarId?: number }
+export interface SceneSocket { readonly id: ObjectId; readonly rect: Rect; readonly accepts: string; readonly occupiedBy?: ObjectId }
 
 export interface RenderScene {
   readonly room: RoomDefinition;
@@ -20,6 +24,8 @@ export interface RenderScene {
   readonly relays: readonly SceneRelay[];
   readonly bridges: readonly SceneBridge[];
   readonly shutters: readonly SceneShutter[];
+  readonly cells: readonly SceneCell[];
+  readonly sockets: readonly SceneSocket[];
   readonly mode: SessionMode;
   readonly title: string;
   readonly level: string;
@@ -27,8 +33,9 @@ export interface RenderScene {
   readonly status: string;
   readonly detail: string;
   readonly machineReady: boolean;
+  readonly interactionCue: string;
+  readonly carryText: string;
   readonly rewindDuration: string;
-  readonly rewindTarget: string;
   readonly replayCount: string;
   readonly countdown: string;
   readonly failure?: SessionView["failure"];
@@ -40,11 +47,41 @@ export function formatTick(tick: Tick, rateHz = TICK_RATE): string {
   return `${sign}${Math.floor(hundredths / 100)}.${String(hundredths % 100).padStart(2, "0")} s`;
 }
 
+export function formatDuration(ticks: Tick, rateHz = TICK_RATE): string {
+  const scaled = BigInt(ticks) * 100n;
+  const rate = BigInt(rateHz);
+  const hundredths = (scaled * 2n + rate) / (2n * rate);
+  const approximate = hundredths * rate !== scaled;
+  const seconds = hundredths / 100n;
+  const remainder = hundredths % 100n;
+  const label = remainder === 0n
+    ? `${seconds} s`
+    : `${seconds}.${String(remainder).padStart(2, "0")} s`;
+  return `${approximate ? "≈" : ""}${label}`;
+}
+
+function carriedType(room: RoomDefinition, cells: Readonly<Record<ObjectId, CellLocation>>, actor?: AvatarPose): string {
+  if (!actor) return "";
+  const carried = Object.entries(cells).find(([, location]) => location.kind === "carried" && location.avatarId === actor.id);
+  return carried ? room.cells.find(cell => cell.id === carried[0])?.type ?? "cell" : "";
+}
+
+function interactionCue(choice: InteractionChoice | undefined, room: RoomDefinition): string {
+  if (!choice) return "";
+  if (choice.kind === "rewind") return `Space · rewind ${formatDuration(room.machine.rewindTicks)}`;
+  if (choice.kind === "pickup") return `Space · pick up ${room.cells.find(cell => cell.id === choice.itemId)?.type ?? "cell"}`;
+  if (choice.kind === "install") return `Space · install ${room.cells.find(cell => cell.id === choice.itemId)?.type ?? "cell"}`;
+  if (choice.kind === "drop") return `Space · drop ${room.cells.find(cell => cell.id === choice.itemId)?.type ?? "cell"}`;
+  if (choice.kind === "hold") return choice.reason ?? "Step outside to drop or use the cell.";
+  return choice.reason ?? "Move near a cell or socket.";
+}
+
 export function buildScene(view: SessionView, viewport: Viewport): RenderScene {
   const { room } = view;
   const { halfWidth, halfHeight } = room.movement;
   const live = view.avatars.find(avatar => avatar.role === "live");
   const playing = view.mode === "playing";
+  const interaction = playing && live ? selectInteraction(room, view.snapshot.cells, live) : undefined;
   const avatars = view.failure?.avatars ?? view.avatars;
   const status = {
     playing: "Playing",
@@ -60,8 +97,12 @@ export function buildScene(view: SessionView, viewport: Viewport): RenderScene {
     const actor = failure.affectedRole === "replay" ? `Replay ${failure.affectedId}` : "You";
     const blocker = failure.blockerKind === "avatar"
       ? (live?.id === failure.blockerId ? "the live avatar" : `replay ${failure.blockerId}`)
+      : failure.blockerKind === "item" ? `cell ${failure.blockerId}`
+      : failure.blockerKind === "socket" ? `socket ${failure.blockerId}`
       : `a ${failure.blockerKind}`;
-    detail = `${actor} collided with ${blocker} at ${formatTick(time)}. Press R to retry.`;
+    detail = failure.blockerKind === "item" || failure.blockerKind === "socket"
+      ? `${actor}'s recorded interaction with ${blocker} failed at ${formatTick(time)}. ${failure.reason ? `${failure.reason} ` : ""}Press R to retry.`
+      : `${actor} collided with ${blocker} at ${formatTick(time)}. Press R to retry.`;
   } else if (view.diagnostic) {
     detail = `${view.diagnostic.message} Press R to retry.`;
   } else if (view.mode === "room-complete") {
@@ -86,11 +127,25 @@ export function buildScene(view: SessionView, viewport: Viewport): RenderScene {
       return { id: shutter.id, rect: shutter.rect, open: state?.open ?? (phase < shutter.openTicks),
         deferred: state?.deferred ?? false, phaseProgress: playing ? phase / shutter.periodTicks : null };
     }),
+    cells: room.cells.map(cell => {
+      const location = view.snapshot.cells[cell.id] ?? { kind: "ground" as const, position: cell.initialPosition };
+      if (location.kind === "ground") return { id: cell.id, type: cell.type, kind: location.kind, ...location.position };
+      if (location.kind === "installed") {
+        const socket = room.sockets.find(candidate => candidate.id === location.socketId);
+        return { id: cell.id, type: cell.type, kind: location.kind, x: socket ? (socket.rect.left + socket.rect.right) / 2 : 0,
+          y: socket ? (socket.rect.top + socket.rect.bottom) / 2 : 0, socketId: location.socketId };
+      }
+      const carrier = avatars.find(avatar => avatar.id === location.avatarId);
+      return { id: cell.id, type: cell.type, kind: location.kind, x: carrier?.position.x ?? 0, y: carrier?.position.y ?? 0, avatarId: location.avatarId };
+    }),
+    sockets: room.sockets.map(socket => ({ id: socket.id, rect: socket.rect, accepts: socket.accepts,
+      occupiedBy: Object.entries(view.snapshot.cells).find(([, location]) => location.kind === "installed" && location.socketId === socket.id)?.[0] })),
     mode: view.mode, title: room.title, level: `Room ${view.levelIndex + 1} of ${view.levelCount}`,
     hint: playing ? room.hint : "", status, detail,
-    machineReady: playing && !!live && canActivate(room, live, true),
-    rewindDuration: formatTick(room.machine.rewindTicks),
-    rewindTarget: view.previewTick === undefined ? "—" : formatTick(view.previewTick),
+    machineReady: playing && !!live && interaction?.kind === "rewind",
+    interactionCue: interactionCue(interaction, room),
+    carryText: playing ? carriedType(room, view.snapshot.cells, live) : "",
+    rewindDuration: formatDuration(room.machine.rewindTicks),
     replayCount: String(avatars.filter(avatar => avatar.role === "replay").length),
     countdown: playing && view.tick < 0 ? formatTick(-view.tick) : "",
     failure: view.failure,
@@ -110,6 +165,45 @@ function drawRect(ctx: CanvasRenderingContext2D, rect: Rect, fill: string, strok
   ctx.fillStyle = fill;
   ctx.fill();
   if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 12; ctx.stroke(); }
+}
+
+function typeColor(type: string): string {
+  let hash = 0;
+  for (let i = 0; i < type.length; i++) hash = (hash * 31 + type.charCodeAt(i)) >>> 0;
+  return `hsl(${hash % 360} 78% 62%)`;
+}
+
+function drawCell(ctx: CanvasRenderingContext2D, cell: SceneCell, x = cell.x, y = cell.y): void {
+  const color = typeColor(cell.type);
+  const size = 72;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.shadowColor = color; ctx.shadowBlur = 24;
+  ctx.beginPath(); ctx.moveTo(0, -size / 2); ctx.lineTo(size / 2, 0); ctx.lineTo(0, size / 2); ctx.lineTo(-size / 2, 0); ctx.closePath();
+  ctx.fillStyle = color; ctx.strokeStyle = "#fff7ff"; ctx.lineWidth = 9; ctx.fill(); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#101827"; ctx.font = "bold 34px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(cell.type.slice(0, 2).toUpperCase(), 0, 1, size * .62);
+  ctx.restore();
+  ctx.fillStyle = "#ffffff"; ctx.font = "bold 30px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+  ctx.fillText(cell.type, x, y + size / 2 + 5, 220);
+}
+
+function drawMachineDuration(ctx: CanvasRenderingContext2D, booth: Rect, duration: string): void {
+  const left = booth.left + 12, right = booth.right - 12;
+  const top = booth.top + 12;
+  const width = right - left, height = Math.min(110, (booth.bottom - booth.top) * .30);
+  if (width <= 16 || height <= 0) return;
+  const x = (left + right) / 2, y = top + height / 2;
+  roundedRect(ctx, left, top, width, height, 18); ctx.fillStyle = "#120c20"; ctx.fill();
+  ctx.strokeStyle = "#f0d8ff"; ctx.lineWidth = 9; ctx.stroke();
+  let fontSize = Math.min(96, height * .9);
+  ctx.font = `900 ${fontSize}px ui-monospace, monospace`;
+  while (ctx.measureText(duration).width > width - 16 && fontSize > 20) {
+    fontSize -= 2; ctx.font = `900 ${fontSize}px ui-monospace, monospace`;
+  }
+  ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(duration, x, y, width - 16);
 }
 
 function drawAvatar(ctx: CanvasRenderingContext2D, avatar: SceneAvatar, live: boolean, highlighted: boolean): void {
@@ -248,6 +342,15 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
       ctx.fillStyle = color; ctx.fillRect(r.left + 28, r.bottom - 58, meterWidth * shutter.phaseProgress, 14);
     }
   }
+  for (const socket of scene.sockets) {
+    const occupied = !!socket.occupiedBy;
+    drawRect(ctx, socket.rect, occupied ? "#3b3356" : "#202d42", occupied ? "#e0bdff" : "#9a8abd");
+    const cx = (socket.rect.left + socket.rect.right) / 2, cy = (socket.rect.top + socket.rect.bottom) / 2;
+    ctx.save(); ctx.strokeStyle = occupied ? "#ead8ff" : "#aaa0c5"; ctx.lineWidth = 11;
+    ctx.beginPath(); ctx.arc(cx, cy, 48, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = "#f4edff"; ctx.font = "bold 32px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(occupied ? "FILLED" : socket.accepts.toUpperCase(), cx, cy, socket.rect.right - socket.rect.left - 28); ctx.restore();
+  }
   const exit = scene.room.exit.rect;
   drawRect(ctx, exit, "#6b592b", "#f5d879");
   ctx.fillStyle = "#ffed9e"; ctx.fillRect(exit.left + 30, exit.top + 30, 22, exit.bottom - exit.top - 60);
@@ -259,26 +362,35 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
   ctx.strokeStyle = "#a77bd5"; ctx.lineWidth = 18;
   ctx.beginPath(); ctx.moveTo(booth.left + 32, booth.bottom - 28); ctx.lineTo(booth.left + 32, booth.top + 66); ctx.quadraticCurveTo(bx, booth.top - 12, booth.right - 32, booth.top + 66); ctx.lineTo(booth.right - 32, booth.bottom - 28); ctx.stroke();
   ctx.fillStyle = "rgba(144,103,200,.26)"; ctx.fillRect(booth.left + 52, booth.top + 76, booth.right - booth.left - 104, booth.bottom - booth.top - 126);
-  ctx.fillStyle = "#f4eaff"; ctx.font = "bold 44px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText("REWIND BOOTH", bx, booth.top + 42, booth.right - booth.left - 28);
-  ctx.fillStyle = "#d8b4ff"; ctx.font = "bold 38px ui-monospace, monospace";
-  ctx.fillText("◴  TIME", bx, (booth.top + booth.bottom) / 2);
   const fail = scene.failure;
   for (const avatar of scene.avatars.filter(a => a.role === "replay")) drawAvatar(ctx, avatar, false, fail?.affectedId === avatar.id);
   const live = scene.avatars.find(a => a.role === "live");
   if (live) drawAvatar(ctx, live, true, fail?.affectedId === live.id);
+  for (const cell of scene.cells) {
+    if (cell.kind === "carried") {
+      const carrier = scene.avatars.find(avatar => avatar.id === cell.avatarId);
+      drawCell(ctx, cell, carrier ? carrier.x + carrier.halfWidth - 10 : cell.x, carrier ? carrier.y - carrier.halfHeight + 8 : cell.y);
+    } else drawCell(ctx, cell);
+  }
+  drawMachineDuration(ctx, booth, scene.rewindDuration);
   if (fail) {
     const affected = scene.avatars.find(a => a.id === fail.affectedId);
     const blockerAvatar = fail.blockerKind === "avatar" ? scene.avatars.find(a => a.id === fail.blockerId) : undefined;
     if (affected) drawRect(ctx, { left: affected.x - affected.halfWidth - 32, right: affected.x + affected.halfWidth + 32, top: affected.y - affected.halfHeight - 32, bottom: affected.y + affected.halfHeight + 32 }, "rgba(255,62,94,.16)", "#ff526f");
     if (!blockerAvatar) {
+      const item = fail.blockerKind === "item" ? scene.cells.find(c => c.id === fail.blockerId) : undefined;
+      const socket = fail.blockerKind === "socket" ? scene.sockets.find(s => s.id === fail.blockerId) : undefined;
       const solid = fail.blockerKind === "door" ? scene.room.doors.find(d => d.id === fail.blockerId)
         : fail.blockerKind === "bridge" ? scene.bridges.find(b => b.id === fail.blockerId)
         : fail.blockerKind === "shutter" ? scene.shutters.find(s => s.id === fail.blockerId)
         : fail.blockerKind === "passage" ? scene.passages.find(p => p.id === fail.blockerId)
+        : fail.blockerKind === "item" || fail.blockerKind === "socket" ? undefined
         : fail.blockerKind === "machine" ? scene.room.machine.id === fail.blockerId ? scene.room.machine : undefined : scene.room.walls.find(w => w.id === fail.blockerId);
       if (solid) drawRect(ctx, solid.rect, "rgba(255,62,94,.18)", "#ff526f");
+      if (socket) drawRect(ctx, socket.rect, "rgba(255,62,94,.24)", "#ff526f");
+      if (item) drawRect(ctx, { left: item.x - 58, right: item.x + 58, top: item.y - 58, bottom: item.y + 58 }, "rgba(255,62,94,.20)", "#ff526f");
     } else drawRect(ctx, { left: blockerAvatar.x - blockerAvatar.halfWidth - 26, right: blockerAvatar.x + blockerAvatar.halfWidth + 26, top: blockerAvatar.y - blockerAvatar.halfHeight - 26, bottom: blockerAvatar.y + blockerAvatar.halfHeight + 26 }, "rgba(255,62,94,.12)", "#ff526f");
+    if (fail.targetRect) drawRect(ctx, fail.targetRect, "rgba(255,215,96,.16)", "#ffd760");
   }
   ctx.restore();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -290,10 +402,8 @@ function renderHud(document: Document, scene: RenderScene): void {
     "room-title": scene.title,
     "level-label": scene.level,
     "game-status": scene.status,
-    "machine-ready": scene.mode !== "playing" ? "Paused" :
-      scene.machineReady ? "Ready — press Space" : "Step inside to rewind",
+    "machine-ready": scene.mode !== "playing" ? "Press R to retry." : scene.interactionCue,
     "rewind-duration": scene.rewindDuration,
-    "rewind-target": scene.rewindTarget,
     "replay-count": scene.replayCount,
     "countdown": scene.countdown,
     "room-hint": scene.hint,
@@ -302,6 +412,12 @@ function renderHud(document: Document, scene: RenderScene): void {
   for (const [id, text] of Object.entries(fields)) {
     const element = document.getElementById(id);
     if (element && element.textContent !== text) element.textContent = text;
+  }
+  const carry = document.getElementById("carry-indicator");
+  if (carry) {
+    const text = scene.carryText ? `Carrying ${scene.carryText}` : "";
+    carry.hidden = !text;
+    if (carry.textContent !== text) carry.textContent = text;
   }
   const setHidden = (id: string, hidden: boolean) => {
     const element = document.getElementById(id);

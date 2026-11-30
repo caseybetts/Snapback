@@ -7,8 +7,11 @@ import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import test from "node:test";
+import { expansionRoomIds, expansionRoutes } from "../scripts/round-campaign-routes.mjs";
 
 const prefix = "/Snapback/";
+const otherPrefix = "/other-prefix/";
+const checkpointKey = `snapback:checkpoint:v1:${prefix}`;
 const dist = new URL("../dist/", import.meta.url);
 const browserPath = process.env.SNAPBACK_CHROMIUM_PATH ?? [
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
@@ -68,10 +71,22 @@ function installClock() {
   let nextId = 0;
   const frames = new Map();
   window.testTrustedKeys = 0;
+  window.testPageTag = Math.random().toString(36).slice(2);
   window.testCanvasLabels = [];
+  window.testCanvasTextMetrics = [];
   const fillText = CanvasRenderingContext2D.prototype.fillText;
   CanvasRenderingContext2D.prototype.fillText = function(text, ...args) {
     window.testCanvasLabels.push(text);
+    const measured = this.measureText(String(text));
+    const canvas = this.canvas;
+    const cssScale = (canvas?.clientWidth && canvas.width) ? canvas.clientWidth / canvas.width : 1;
+    const transformScale = this.getTransform().a || 1;
+    window.testCanvasTextMetrics.push({ text: String(text), font: this.font,
+      width: measured.width, ascent: measured.actualBoundingBoxAscent, descent: measured.actualBoundingBoxDescent,
+      cssWidth: measured.width * transformScale * cssScale,
+      cssAscent: measured.actualBoundingBoxAscent * transformScale * cssScale,
+      cssDescent: measured.actualBoundingBoxDescent * transformScale * cssScale,
+      x: args[0], y: args[1] });
     return fillText.call(this, text, ...args);
   };
   performance.now = () => now / 1000;
@@ -86,6 +101,7 @@ function installClock() {
   window.advanceTestFrame = count => {
     now += count * 16667;
     window.testCanvasLabels = [];
+    window.testCanvasTextMetrics = [];
     const ready = [...frames.values()];
     frames.clear();
     for (const frame of ready) frame(performance.now());
@@ -115,7 +131,7 @@ const campaign = [
     ["W", 85], ["N", 64], ["W", 128], ["S", 64, true], ["N", 64], ["E", 128], ["S", 21], ["E", 54], ["I", 97], ["E", 46], ["N", 21]]],
 ];
 
-test("S09–S13 desktop Chromium loads the packaged lab and clears all ten rooms by keyboard under /Snapback/", { timeout: 60000 }, async t => {
+test("S14–S19 desktop Chromium clears and resumes the 20-room package under /Snapback/", { timeout: 120000 }, async t => {
   assert.ok(browserPath, "Set SNAPBACK_CHROMIUM_PATH to a Chromium executable");
   const filenames = ["index.html", "styles.css", "assets/lab-floor.png",
     ...(await readdir(new URL("js/", dist))).filter(name => name.endsWith(".js")).map(name => `js/${name}`)];
@@ -125,7 +141,8 @@ test("S09–S13 desktop Chromium loads the packaged lab and clears all ten rooms
   let missingArtworkRequests = 0;
   const server = createServer(async (request, response) => {
     const path = new URL(request.url, "http://localhost").pathname;
-    const filename = path.startsWith(prefix) ? path.slice(prefix.length) || "index.html" : "";
+    const mount = [prefix, otherPrefix].find(candidate => path.startsWith(candidate));
+    const filename = mount ? path.slice(mount.length) || "index.html" : "";
     if (!files.has(filename)) { response.writeHead(404).end(); return; }
     if (omitArtwork && filename === "assets/lab-floor.png") {
       missingArtworkRequests++;
@@ -165,10 +182,8 @@ test("S09–S13 desktop Chromium loads the packaged lab and clears all ten rooms
   });
   const version = await cdp.send("Browser.getVersion");
   t.diagnostic(version.product);
-  const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" }).catch(error => {
-    throw new Error(`${error.message}\n${browserErrors}`);
-  });
-  const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+  let targetId;
+  let sessionId;
   const send = (method, params) => cdp.send(method, params, sessionId);
   const evaluate = async expression => {
     const result = await send("Runtime.evaluate", { expression, returnByValue: true });
@@ -180,33 +195,55 @@ test("S09–S13 desktop Chromium loads the packaged lab and clears all ten rooms
   cdp.on("Network.loadingFailed", event => {
     if (!event.canceled) runtimeFailures.push(event.errorText);
   });
-  await send("Runtime.enable");
-  await send("Network.enable");
-  await send("Page.enable");
-  await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
-  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${installClock.toString()})();` });
-  await send("Page.navigate", { url });
+  const resize = width => send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+  const openTarget = async (address = url) => {
+    ({ targetId } = await cdp.send("Target.createTarget", { url: "about:blank" }).catch(error => {
+      throw new Error(`${error.message}\n${browserErrors}`);
+    }));
+    ({ sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true }));
+    await send("Runtime.enable");
+    await send("Network.enable");
+    await send("Page.enable");
+    await resize(1280);
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${installClock.toString()})();` });
+    await send("Page.navigate", { url: address });
+  };
+  await openTarget();
   const hud = () => evaluate(`(() => {
     const text = id => document.getElementById(id)?.textContent;
     return { title: text("room-title"), level: text("level-label"), status: text("game-status"),
-      details: text("status-detail"), replays: text("replay-count"), focused: document.hasFocus() };
+      details: text("status-detail"), replays: text("replay-count"), carry: text("carry-indicator"),
+      cue: text("machine-ready"), duration: text("rewind-duration"), countdown: text("countdown"),
+      focused: document.hasFocus(), destination: !!document.getElementById("rewind-target"), pageTag: window.testPageTag };
   })()`);
-  let ready;
-  for (let poll = 0; poll < 100; poll++) {
-    ready = await hud();
-    if (ready.status === "Playing") break;
-    await new Promise(resolve => setTimeout(resolve, 50));
-  }
+  const waitPlaying = async (title, oldTag) => {
+    let view;
+    for (let poll = 0; poll < 100; poll++) {
+      view = await hud().catch(() => undefined);
+      if (view?.status === "Playing" && view.title === title && view.pageTag && view.pageTag !== oldTag) return view;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.fail(`Expected ${title} to start. Observed ${JSON.stringify(view)}`);
+  };
+  const loadPage = async (title, address) => {
+    const { pageTag } = await hud();
+    if (address) await send("Page.navigate", { url: address });
+    else await send("Page.reload", { ignoreCache: true });
+    return waitPlaying(title, pageTag);
+  };
+  const ready = await waitPlaying("The Crossing");
   assert.equal(ready.status, "Playing", JSON.stringify(ready));
   assert.ok(ready.focused);
+  assert.equal(ready.destination, false);
   const labels = () => evaluate("window.testCanvasLabels");
   const initialLabels = await labels();
-  assert.ok(initialLabels.includes("LIVE") && initialLabels.includes("REWIND BOOTH") && initialLabels.includes("PLATE"));
+  assert.ok(initialLabels.includes("LIVE") && initialLabels.includes("PLATE"));
 
-  const key = async (direction, down) => {
+  const key = async (direction, down, autoRepeat = false) => {
     const [code, value, keyCode] = directions[direction];
-    await send("Input.dispatchKeyEvent", { type: down ? "rawKeyDown" : "keyUp", code, key: value, windowsVirtualKeyCode: keyCode });
+    await send("Input.dispatchKeyEvent", { type: down ? "rawKeyDown" : "keyUp", code, key: value,
+      windowsVirtualKeyCode: keyCode, autoRepeat });
   };
   const frame = count => evaluate(`window.advanceTestFrame(${count})`);
   const move = async (direction, count, activate = false) => {
@@ -223,6 +260,16 @@ test("S09–S13 desktop Chromium loads the packaged lab and clears all ten rooms
     if (!process.env.SNAPBACK_CAPTURE_DIR) return;
     const { data } = await send("Page.captureScreenshot", { format: "png" });
     await writeFile(join(process.env.SNAPBACK_CAPTURE_DIR, name), Buffer.from(data, "base64"));
+  };
+  const durationSamples = new Set();
+  const machineLabel = async (state, width) => {
+    const view = await hud();
+    const measurements = await evaluate(`window.testCanvasTextMetrics.filter(entry => entry.text === ${JSON.stringify(view.duration)})`);
+    const measured = measurements.at(-1);
+    assert.ok(measured?.cssWidth > 0 && measured.cssAscent > 0, JSON.stringify({ state, view, measured }));
+    const inkHeight = (measured.cssAscent + measured.cssDescent).toFixed(1);
+    if (state === "before activation") durationSamples.add(view.duration);
+    t.diagnostic(`${view.title}, ${state}, ${width}px viewport: ${view.duration} rendered, ink height ${inkHeight} CSS px`);
   };
 
   await move("S", 64, true);
@@ -241,8 +288,15 @@ test("S09–S13 desktop Chromium loads the packaged lab and clears all ten rooms
   for (const [index, [title, route]] of campaign.entries()) {
     const before = await hud();
     assert.equal(before.title, title);
-    assert.equal(before.level, `Room ${index + 1} of 10`);
+    assert.equal(before.level, `Room ${index + 1} of 20`);
     assert.equal(before.replays, "0");
+    await machineLabel("before activation", 1280);
+    if (title === "Double Lock") {
+      await resize(960);
+      await frame(0);
+      await machineLabel("before activation", 960);
+      await resize(1280);
+    }
     await move("E", 1);
     await restart();
     assert.equal((await hud()).title, title);
@@ -274,7 +328,7 @@ test("S09–S13 desktop Chromium loads the packaged lab and clears all ten rooms
       await move("I", 125);
       assert.ok((await labels()).includes("HELD OPEN"), "the shutter defers closure around the live avatar");
     }
-    const expected = index === campaign.length - 1 ? "Escaped" : "Room cleared";
+    const expected = "Room cleared";
     await key("E", true);
     let after;
     for (let remaining = 700; remaining > 0; remaining -= 20) {
@@ -287,12 +341,153 @@ test("S09–S13 desktop Chromium loads the packaged lab and clears all ten rooms
     t.diagnostic(`${index + 1}/10 ${title} → ${expected}`);
     if (expected === "Room cleared") await frame(1);
   }
+  const checkpoint = () => evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(checkpointKey)}))`);
+  const setCheckpoint = value => evaluate(`localStorage.setItem(${JSON.stringify(checkpointKey)}, ${JSON.stringify(value)})`);
+  const advanced = await hud();
+  assert.equal(advanced.level, "Room 11 of 20");
+  assert.deepEqual(await checkpoint(), { roomId: "power-up" });
+
+  await move("E", 43);
+  assert.match((await hud()).cue, /pick up amber/);
+  await key("Space", true);
+  await frame(1);
+  assert.match((await hud()).carry, /Carrying amber/);
+  await key("Space", true, true);
+  await frame(4);
+  assert.match((await hud()).carry, /Carrying amber/, "holding Space does not drop the just-picked-up cell");
+  await key("Space", false);
+  await move("S", 1);
+  assert.match((await hud()).cue, /drop amber/);
+  await move("I", 1, true);
+  assert.equal((await hud()).carry, "");
+  await move("N", 1);
+  await move("I", 1, true);
+  assert.match((await hud()).carry, /Carrying amber/);
+  await move("E", 96);
+  assert.match((await hud()).cue, /install amber/);
+  await move("I", 1, true);
+  assert.equal((await hud()).carry, "");
+  assert.ok((await labels()).includes("FILLED"));
+  await restart();
+  assert.ok(!(await labels()).includes("FILLED"));
+
+  await move("E", 43);
+  await move("I", 1, true);
+  await move("S", 64);
+  await move("W", 43);
+  assert.match((await hud()).cue, /Step outside/);
+  await move("I", 1, true);
+  assert.match((await hud()).carry, /Carrying amber/);
+  assert.equal((await hud()).countdown, "");
+  await machineLabel("while occupied with a carried cell", 1280);
+  await resize(960);
+  await frame(1);
+  await machineLabel("while occupied with a carried cell", 960);
+  await screenshot("snapback-power-up-compact-machine.png");
+  await resize(1280);
+  const resumed = await loadPage("Power Up");
+  assert.equal(resumed.carry, "");
+  assert.equal(resumed.replays, "0");
+  assert.ok(!(await labels()).includes("FILLED"));
+  await move("S", 64, true);
+  assert.equal((await hud()).countdown, "10.93 s");
+  await move("E", 30);
+  await move("I", 686);
+  assert.equal((await hud()).replays, "1");
+  await machineLabel("with a replay near the machine", 1280);
+  const resetReplay = await loadPage("Power Up");
+  assert.equal(resetReplay.replays, "0");
+  assert.equal(resetReplay.countdown, "");
+  await restart();
+
+  for (const [offset, id] of expansionRoomIds.entries()) {
+    const index = offset + 10;
+    const before = await hud();
+    assert.equal(before.level, `Room ${index + 1} of 20`);
+    const fixture = expansionRoutes[id];
+    assert.equal(before.duration, `${fixture.rewindTicks / 60} s`);
+    await machineLabel("before activation", 1280);
+    if (id === "bridge-relay") {
+      await resize(960);
+      await frame(0);
+      await machineLabel("before activation", 960);
+      await screenshot("snapback-bridge-relay-compact-machine.png");
+      await resize(1280);
+    }
+    if (id === "handoff") await screenshot("snapback-handoff-entry.png");
+    const route = [fixture.courier, fixture.courierOne, fixture.courierTwo, fixture.liveAfterRewind].flatMap(steps => steps ?? []);
+    for (const [step, movement] of route.entries()) {
+      await move(...movement);
+      const view = await hud();
+      const expected = step === route.length - 1 ? index === 19 ? "Escaped" : "Room cleared" : "Playing";
+      assert.equal(view.status, expected, `${id}, segment ${step + 1} ${JSON.stringify(movement)}: ${JSON.stringify(view)}`);
+    }
+    t.diagnostic(`${index + 1}/20 ${before.title} cleared`);
+    if (index < 19) await frame(1);
+  }
+  assert.deepEqual(await checkpoint(), { roomId: "last-light" });
+  assert.ok(await evaluate("window.testTrustedKeys > 100"), "Chromium emitted trusted keyboard events throughout the expansion");
+  assert.deepEqual([...durationSamples].sort(), ["10 s", "11 s", "12 s", "14 s", "15 s", "16 s", "18 s", "19 s", "20 s", "22 s"]);
+  await screenshot("snapback-last-light-complete.png");
+  await cdp.send("Target.closeTarget", { targetId });
+  await openTarget();
+  const reopened = await waitPlaying("Last Light");
+  assert.equal(reopened.carry, "");
+  assert.equal(reopened.replays, "0");
+  assert.ok(!(await labels()).includes("FILLED"));
+  await restart();
+  assert.equal((await hud()).title, "Last Light");
+
+  // Alter the same cell before a produced replay acts. A nearby drop remains
+  // compatible, while retaining the cell freezes the replay at its pickup.
+  await setCheckpoint(JSON.stringify({ roomId: "handoff" }));
+  await loadPage("Handoff");
+  const delayedCourier = [["I", 60], ["E", 80], ["I", 20, true], ["E", 48], ["S", 21], ["I", 11, true],
+    ["S", 85], ["I", 115], ["S", 22], ["W", 128], ["I", 10, true]];
+  const intercept = [["N", 64], ["E", 80], ["N", 64], ["I", 1, true]];
+  for (const part of [...delayedCourier, ...intercept, ["S", 1], ["I", 1, true], ["S", 63], ["I", 6]]) await move(...part);
+  assert.equal((await hud()).status, "Playing");
+  assert.equal((await hud()).replays, "1");
+  assert.equal((await labels()).filter(label => label === "amber").length, 1, "the cell is rendered with its replay carrier");
+  await restart();
+  for (const part of [...delayedCourier, ...intercept, ["S", 64], ["I", 7]]) await move(...part);
+  const itemFailure = await hud();
+  assert.equal(itemFailure.status, "Timeline broken");
+  assert.match(itemFailure.details, /Replay 1.*exchange-cell.*2\.67 s/);
+  assert.equal(itemFailure.cue, "Press R to retry.");
+  assert.equal(itemFailure.carry, "");
+  await screenshot("snapback-handoff-item-failure.png");
+  await restart();
+  const restarted = await hud();
+  assert.equal(restarted.title, "Handoff");
+  assert.equal(restarted.replays, "0");
+  assert.equal(restarted.countdown, "");
+
+  await loadPage("The Crossing", new URL(otherPrefix, url).href);
+  const otherKey = `snapback:checkpoint:v1:${otherPrefix}`;
+  assert.deepEqual(await evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(otherKey)}))`), { roomId: "crossing" });
+  assert.deepEqual(await checkpoint(), { roomId: "handoff" });
+  await setCheckpoint(JSON.stringify({ roomId: "unknown-room" }));
+  await loadPage("The Crossing", url);
+  assert.deepEqual(await checkpoint(), { roomId: "crossing" });
+  await setCheckpoint("{bad json");
+  await loadPage("The Crossing");
+  assert.deepEqual(await checkpoint(), { roomId: "crossing" });
+  await setCheckpoint(JSON.stringify({ roomId: "last-light" }));
+  const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", {
+    source: 'Object.defineProperty(window, "localStorage", { get() { throw new Error("storage denied"); } });',
+  });
+  await loadPage("The Crossing");
+  await move("S", 64);
+  assert.match((await hud()).cue, /Space · rewind/);
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  await loadPage("Last Light");
+  await setCheckpoint(JSON.stringify({ roomId: "crossing" }));
   assert.deepEqual(runtimeFailures, []);
-  assert.ok(await evaluate("window.testTrustedKeys > 100"), "Chromium emitted trusted keyboard events");
   assert.deepEqual([...served].sort(), [...files].sort(), "Chromium requested the complete package under the repository path");
 
   omitArtwork = true;
-  await send("Page.reload", { ignoreCache: true });
+  await loadPage("The Crossing");
   let fallback;
   for (let poll = 0; poll < 100; poll++) {
     fallback = await hud();
@@ -303,7 +498,7 @@ test("S09–S13 desktop Chromium loads the packaged lab and clears all ten rooms
   assert.equal(fallback.title, "The Crossing");
   assert.equal(fallback.status, "Playing");
   await move("S", 64);
-  assert.match(await evaluate('document.getElementById("machine-ready").textContent'), /Ready/);
+  assert.match((await hud()).cue, /Space · rewind/);
   t.diagnostic("Floor image returned HTTP 404. The Crossing started and accepted keyboard movement.");
   await cdp.send("Browser.close").catch(() => {});
 });

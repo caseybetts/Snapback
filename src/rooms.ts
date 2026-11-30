@@ -1,5 +1,6 @@
 import type { LevelPackAsset, RoomAsset } from "./levels.js";
 import type { Rect, Vec2 } from "./types.js";
+import { expansionRooms } from "./expansion-rooms.js";
 
 const tile = 256;
 const point = (x: number, y: number): Vec2 => ({ x: x * tile, y: y * tile });
@@ -169,6 +170,7 @@ const finalExperiment: RoomAsset = {
 export const campaignRooms: readonly RoomAsset[] = [
   crossing, returnRoute, doubleLock, relayLab, serviceTunnel,
   testSpan, loadTest, pulseChamber, phaseShift, finalExperiment,
+  ...expansionRooms,
 ];
 
 export const levelAsset: LevelPackAsset = {

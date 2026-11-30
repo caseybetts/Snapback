@@ -1,6 +1,6 @@
 # Snapback component design
 
-This design assigns ownership, interfaces, and integration checks for requirements R01–R29 and system scenarios S01–S13. Section 8 extends the first-playable contracts with the post-demo design and takes precedence where a contract changes. [Requirements](Requirements.md) · [System design](SystemDesign.md)
+This design assigns ownership, interfaces, and integration checks for R01–R35 and system scenarios S01–S19. Section 8 records the post-demo contracts. Section 9 defines the latest contracts where this round changes them. [Requirements](Requirements.md) · [System design](SystemDesign.md)
 
 The system design is a proposed baseline. This document carries forward continuous cardinal movement, timeline failure on direct avatar collisions, control during pre-entry time, and door transitions at tick boundaries. Additional conventions that affect play are identified in section 6.
 
@@ -21,6 +21,7 @@ Component IDs are traceability references. Named operations in this document des
 | C09 | Puzzle objects and interactions | Plate, door, machine, and exit rules | Consumes room definitions and collision queries from C08 |
 | C10 | Presentation | Rendered room, controls and status, rewind preview, frozen failure display | Consumes read-only session views from C04 |
 | C11 | Static build and assets | Complete browser artifact and repository-relative resource paths | Packages C01, C03, C10 and their dependencies |
+| C12 | Room checkpoint storage | Versioned browser record of the active room ID | C01 supplies the validated campaign and successful room changes |
 
 The runtime supplies commands to the session, which calls the simulation with the room state and replay instructions. The simulation returns a result. The session then commits room state and history, completes the room, rewinds, or freezes. Presentation reads the result through a session view. History and replay are independent stores so replacing future room states does not erase past avatars.
 
@@ -219,3 +220,37 @@ On an ordinary step, check swept motion and then newly arrived avatars against t
 | I11 | C01–C04, C07–C10 | S10, S12 | Load the ten rooms in declared order and measure an unobstructed step in each. Follow known routes, including the retuned Double Lock route. Check replay exit, restart, next-room, and final completion behavior. Record The Crossing timing margin. |
 | I12 | C03–C10 | S11 | Exercise each mechanic from live play through replay and altered room state. Check relay effects, bridge handoff and collapse, signed shutter phase and deferred closure, passage direction, and frozen blocker attribution. Restore snapshots at positive and negative ticks, branch, and restart. |
 | I13 | C01, C03, C04, C10, C11 | S13 | Serve only the built artifact under a repository prefix. Load the page, each runtime resource, and the full room sequence with keyboard input. |
+
+## 9. Post First Playtest component contracts
+
+The current rules for checkpoints, portable objects, and campaign length are defined in SystemDesign §9. Earlier checks that assert a destination readout or exactly ten production levels are historical fixtures. Keep their coverage of rewind math, room progression, and delivery by using the current interfaces and campaign count.
+
+| Component | Responsibility and interface |
+|---|---|
+| C01 Browser runtime | Select the initial room through C12 before constructing C04. Persist the room ID after a successful room change. Read input and draw as before. Leave R ahead of simulation and room advance. |
+| C02 Input | Continue assigning a fresh Space edge to the ending boundary. C02 carries the edge and C07 decides its meaning. Keep arrow handling and edge suppression across rewind, restart, room change, and focus loss. |
+| C03 Campaign and content | Validate cell IDs, types, starting positions, socket regions, and dedicated initially shut doors. Supply an ordered list of quality-approved rooms with stable IDs. Treat historical room fixtures as independent packs. Runtime accepts the validated release count and uses it for UI and progression. |
+| C04 Session | Stage one track motion and its successful live object effect with the next snapshot. Publish both together. Keep restart in the current room and clear its attempt. Use C05 and C06 to restore object state through rewinds. |
+| C05 History | Own immutable copies of object locations keyed by cell ID. Initialize empty prehistory from the authored ground positions. Restore the exact committed item states and ownership at the target tick. |
+| C06 Replay | Schedule each recorded object event at its ending boundary with the recording’s avatar ID. The event names the cell and its drop position or socket as applicable. The terminal activation stays separate. |
+| C07 Simulation | Verify movement and placements against current solids, then evaluate object events on staged state using the final roster. Return successful state with the live object event for recording, a timeline break with blocker details, or a diagnostic for invalid track/snapshot structure. |
+| C08 Geometry | Reuse footprint overlap for pickup and socket reach. Validate drop rectangles against level bounds and forbidden regions through a shared predicate. Items never enter the solid sweep list. |
+| C09 Interactions | Own cell and socket rules, carry capacity, cue selection, replay preconditions, and signal generation for the socket door. Derive carrier and socket occupancy from the same item-state map. Apply door changes at the existing tick boundary. |
+| C10 Presentation | Project one machine duration label and the live interaction cue. Remove Destination and present carried, grounded, and installed cells with type markings. Draw affected replay and object or socket on failure, using the item's stored or recorded location. |
+| C11 Static delivery | Include the expanded data and any artwork in the existing static game artifact. The repository prefix continues to govern all relative resources. |
+| C12 Checkpoint storage | Expose read and write operations for one scoped room ID. Validate a read against the campaign. Treat missing, malformed, and inaccessible values as no saved room. Keep storage exceptions inside this component and allow the active session to continue. |
+
+### Object action and failure boundary
+
+Use a single per-cell state map. A carrier ID must refer to one of the active avatar versions and occurs at most once in the map. A socket ID occurs at most once. A replay birth begins with empty hands. A replay retirement requires empty hands. Restore carriers by their IDs on rewind landing. Holding at the target can be legitimate, including in the version whose recording was just sealed. The newly controlled avatar has its own fresh ID and empty hands. A holder absent from the reconstructed roster is a diagnostic.
+
+After the movement sweep, resolve retirements and arrivals using the existing collision rules. Apply the required replay actions in ascending avatar ID order, then evaluate the live action against the staged object state. Each required pickup refers to the same ground cell and needs that cell in reach and free hands. A required drop needs that cell in the actor's hands, a matching ending pose, and a valid drop. Installation needs the exact carried cell and the named available compatible socket in reach. A failed required action freezes at the ending tick with affected replay and the target or obstruction. Preserve the pre-action item state in the failure view, with a fallback marker at the intended contact or target when the object has moved. Publish none of the staged object actions from that boundary on failure. A denied live action is a no-op. Compute plates and door states only after required events pass, then commit the boundary and choose the live outcome. The live exit takes precedence over that avatar's own Space action, while required replay events through the exit boundary still apply.
+
+### Integration verification
+
+| ID | Components | System coverage | Evidence to require |
+|---|---|---|---|
+| I14 | C01, C03–C05, C12 | S14, S19 | Start, advance, save, reload, and restart an advanced room. Validate malformed IDs, old keys, path isolation, blocked storage, and final room behavior. |
+| I15 | C01, C02, C04, C07, C09, C10 | S15, S16 | Verify the displayed duration and signed countdown. Drive Space through all interactions and occupied-machine priority. Check the cue against the action and verify the Destination row is gone. |
+| I16 | C03–C10 | S16, S17 | Replay a cell handoff through two rewinds, verify positive and negative snapshots and socket-door state, and inject an unavailable required cell or blocked drop. Confirm frozen attribution and no partial changes. R restores the authored object state. |
+| I17 | C01, C03, C04, C10–C12 | S18, S19 | Clear all retained rooms using their solution fixtures and verify progress saving, active count, final completion, and the production repository-path package. |

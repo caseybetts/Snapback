@@ -7,13 +7,17 @@ import { buildScene } from '../dist/js/presentation.js';
 import { firstRoom, loadLevelPack } from '../dist/js/levels.js';
 import { fixturePacks, levelAsset } from '../dist/js/rooms.js';
 import { createSession } from '../dist/js/session.js';
+import { createRoomCheckpoint } from '../dist/js/checkpoints.js';
 
 function browserHarness() {
   const listeners = new Map(), rafs = new Map(), elements = new Map();
   let nextRaf = 1;
   const calls = [];
   const ctx = new Proxy({ canvas: { width: 0, height: 0 } }, {
-    get(target, key) { return key in target ? target[key] : typeof key === 'string' ? (...args) => calls.push([key, ...args]) : undefined; },
+    get(target, key) {
+      if (key === 'measureText') return text => ({ width: text.length * 20 });
+      return key in target ? target[key] : typeof key === 'string' ? (...args) => calls.push([key, ...args]) : undefined;
+    },
     set(target, key, value) { target[key] = value; return true; },
   });
   const getElementById = id => {
@@ -56,14 +60,109 @@ function makeSession(asset = levelAsset) {
 function key(browser, code, type, timeStamp, repeat = false) {
   browser.windowStub.dispatch(type, { code, type, timeStamp, repeat, preventDefault() {} });
 }
-function harness(session) {
+function harness(session, onRoomChanged) {
   const browser = browserHarness();
-    const dispose = installHost(browser.canvas, browser.hud, session, new KeyboardInput(), { nowUs: () => browser.nowUs() });
+  const dispose = installHost(browser.canvas, browser.hud, session, new KeyboardInput(),
+    { nowUs: () => browser.nowUs() }, undefined, onRoomChanged);
   return { ...browser, disposeAll() { dispose(); browser.restore(); } };
 }
 const tickUs = 1_000_000 / 60;
 
-test('I01 host uses ordered cardinal edges, previews destination, and consumes one eligible rewind across catch-up', () => {
+function drive(browser, ticks, code) {
+  if (code) key(browser, code, 'keydown', (browser.nowUs() + 1) / 1000);
+  browser.setNow(browser.nowUs() + ticks * 16_667);
+  browser.frame();
+  if (code) key(browser, code, 'keyup', (browser.nowUs() + 1) / 1000);
+}
+
+test('I14 host persists a real room transition and keeps the final room on restart or reopen', () => {
+  const asset = structuredClone(levelAsset);
+  const ids = ['crossing', 'power-up'];
+  asset.order = ids;
+  for (const id of ids) {
+    asset.rooms[id].exit.rect = { left: 704, right: 960, top: 1152, bottom: 1408 };
+  }
+  const loaded = loadLevelPack(asset);
+  assert.equal(loaded.ok, true, JSON.stringify(loaded.ok ? null : loaded.error));
+  const pack = loaded.value;
+  const values = new Map();
+  const writes = [];
+  const storage = {
+    getItem: name => values.get(name) ?? null,
+    setItem(name, value) { writes.push(JSON.parse(value).roomId); values.set(name, value); },
+  };
+  const checkpoint = createRoomCheckpoint('/Snapback/', () => storage);
+  const opened = () => createSession(pack, checkpoint.read(pack) ?? firstRoom(pack)).value;
+  const session = opened();
+  checkpoint.save(session.readView().room.id);
+  const browser = harness(session, checkpoint.save);
+  try {
+    drive(browser, 40, 'ArrowRight');
+    assert.equal(session.readView().mode, 'room-complete');
+    assert.deepEqual(writes, ['crossing'], 'a clear has not advanced the checkpoint yet');
+    drive(browser, 1);
+    assert.deepEqual(writes, ids);
+    assert.equal(session.readView().room.id, 'power-up');
+    assert.equal(browser.elements.get('level-label').textContent, 'Room 2 of 2');
+    drive(browser, 40, 'ArrowRight');
+    assert.equal(session.readView().mode, 'game-complete');
+    assert.deepEqual(writes, ids);
+    drive(browser, 1, 'KeyR');
+    assert.equal(session.readView().tick, 0);
+    assert.equal(session.readView().room.id, 'power-up');
+    assert.equal(session.readView().mode, 'playing');
+    assert.deepEqual(writes, ids);
+    const reopened = opened().readView();
+    assert.equal(reopened.tick, 0);
+    assert.equal(reopened.room.id, 'power-up');
+    assert.equal(reopened.snapshot.cells['amber-cell'].kind, 'ground');
+    assert.equal(reopened.snapshot.doors['socket-gate'].open, false);
+    assert.equal(reopened.avatars.length, 1);
+    assert.equal(createRoomCheckpoint('/Other/', () => storage).read(pack), undefined);
+  } finally { browser.disposeAll(); }
+});
+
+test('I15 Space acts once, follows the displayed cell cue, and gives the machine priority', () => {
+  const session = makeSession({ ...levelAsset, order: ['power-up'] });
+  const browser = harness(session);
+  const cue = () => browser.elements.get('machine-ready').textContent;
+  const carry = () => browser.elements.get('carry-indicator').textContent;
+  const cell = () => session.readView().snapshot.cells['amber-cell'];
+  try {
+    drive(browser, 43, 'ArrowRight');
+    assert.match(cue(), /pick up amber/);
+    key(browser, 'Space', 'keydown', (browser.nowUs() + 1) / 1000);
+    drive(browser, 1);
+    assert.equal(cell().kind, 'carried');
+    assert.match(carry(), /amber/);
+    key(browser, 'Space', 'keydown', (browser.nowUs() + 1) / 1000, true);
+    drive(browser, 4);
+    assert.equal(cell().kind, 'carried');
+    key(browser, 'Space', 'keyup', (browser.nowUs() + 1) / 1000);
+    assert.match(cue(), /drop amber/);
+    drive(browser, 1, 'Space');
+    assert.equal(cell().kind, 'ground');
+    assert.equal(carry(), '');
+    drive(browser, 1, 'Space');
+    drive(browser, 64, 'ArrowDown');
+    drive(browser, 43, 'ArrowLeft');
+    assert.match(cue(), /Step outside/);
+    drive(browser, 1, 'Space');
+    assert.equal(cell().kind, 'carried');
+    assert.equal(session.attempt.tracks.length, 0);
+    drive(browser, 1, 'KeyR');
+    assert.equal(session.readView().tick, 0);
+    assert.equal(cell().kind, 'ground');
+    assert.equal(carry(), '');
+    drive(browser, 64, 'ArrowDown');
+    assert.equal(cue(), 'Space · rewind 12 s');
+    drive(browser, 1, 'Space');
+    assert.equal(session.readView().tick, 65 - 720);
+    assert.equal(browser.elements.get('countdown-row').hidden, false);
+  } finally { browser.disposeAll(); }
+});
+
+test('I01/I15 host uses ordered cardinal edges, shows the duration, and consumes one eligible rewind across catch-up', () => {
   const short = structuredClone(fixturePacks.earlyReplay);
   short.rooms[short.order[0]].machine.rewindSeconds = 1;
   const s = makeSession(short);
@@ -73,10 +172,12 @@ test('I01 host uses ordered cardinal edges, previews destination, and consumes o
     assert.equal(b.elements.get('room-title').textContent, 'The Crossing');
     const html = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
     assert.match(html, /<canvas\s+id="room-canvas"/);
-    assert.match(html, /<kbd>Space<\/kbd>\s*Rewind/);
+    assert.match(html, /<kbd>Space<\/kbd>\s*Interact/);
     assert.match(html, /<kbd>R<\/kbd>\s*Restart/);
     assert.ok(b.calls.some(([name, label]) => name === 'fillText' && label === 'LIVE'));
-    assert.equal(buildScene(s.readView(), { width: 720, height: 480 }).rewindTarget, '−0.98 s');
+    assert.equal(buildScene(s.readView(), { width: 720, height: 480 }).rewindDuration, '1 s');
+    assert.ok(b.calls.some(([name, label]) => name === 'fillText' && label === '1 s'));
+    assert.doesNotMatch(html, /Destination|rewind-target/);
     key(b, 'ArrowUp', 'keydown', 0);
     key(b, 'ArrowRight', 'keydown', 17);
     b.setNow(50_000); b.frame();
@@ -94,7 +195,7 @@ test('I01 host uses ordered cardinal edges, previews destination, and consumes o
       key(b, 'ArrowDown', 'keydown', next / 1000);
       b.setNow(next); b.frame();
     }
-    assert.equal(b.elements.get('machine-ready').textContent, 'Ready — press Space');
+    assert.equal(b.elements.get('machine-ready').textContent, 'Space · rewind 1 s');
     assert.equal(s.attempt.tracks.length, 0, 'entry alone leaves time running');
     key(b, 'ArrowDown', 'keyup', b.nowUs() / 1000);
     key(b, 'Space', 'keydown', b.nowUs() / 1000);

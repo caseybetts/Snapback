@@ -54,7 +54,7 @@ test('U04.2 rejects a corrupt live track before publishing a boundary', () => {
   assert.equal(a.history.snapshots.size, 1);
 });
 
-test('U04.3 computes its preview from the next boundary and restores negative-time poses', () => {
+test('U04.3 restores negative-time poses and rewinds from the activation boundary without exposing a preview', () => {
   const room = validated().rooms[0];
   const b = replay.createTrackBuilder(7, -4, { x: 0, y: 0 });
   for (let tick = -4; tick < 0; tick++) {
@@ -67,7 +67,11 @@ test('U04.3 computes its preview from the next boundary and restores negative-ti
   assert.equal(replay.rosterAt([sealed.value], -2).value[0].position.x, 2);
   assert.deepEqual(replay.rosterAt([sealed.value], -5).value, []);
   const s = session();
-  assert.equal(s.readView().previewTick, 1 - room.machine.rewindTicks);
+  assert.equal(Object.hasOwn(s.readView(), 'previewTick'), false);
+  assert.equal(advance(s, 'south', 64), 'none');
+  const activation = s.readView().tick + 1;
+  assert.equal(advance(s, 'idle', 1, true), 'rewound');
+  assert.equal(s.readView().tick, activation - room.machine.rewindTicks);
 });
 
 function advance(s, direction, ticks, activateAtEnd = false) {

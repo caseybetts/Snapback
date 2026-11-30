@@ -1,6 +1,6 @@
 # Snapback
 
-Snapback is a keyboard puzzle game for a desktop browser. Rewind the room, work with your earlier selves, and reach the exit without blocking a recording's path.
+Snapback is a keyboard puzzle game for a desktop browser with 20 rooms. Rewind the room, work with your earlier selves, and reach the exit without blocking a recording's path.
 
 ## Play locally
 
@@ -11,11 +11,11 @@ npm ci
 npm start
 ```
 
-Open [Snapback](http://127.0.0.1:4173/) in your desktop browser. Use the **arrow keys** to move, **Space** to activate the machine while inside it, and **R** to restart the current room.
+Open [Snapback](http://127.0.0.1:4173/) in your desktop browser. Use the **arrow keys** to move and **Space** to interact. The sidebar shows whether Space will rewind, pick up a cell, install it, or drop it. Press **R** for a fresh attempt in the current room. Refreshing or reopening the game in the same browser also starts a fresh attempt in your saved room.
 
 In **The Crossing**, record yourself holding a pressure plate, then let your replay open the way. **Double Lock** requires two replays at once. Watch the machine's rewind duration and clear the paths your earlier selves will follow.
 
-The laboratory has ten rooms. As you progress, look for one-way passages, latching relays, fragile bridges, and periodic shutters.
+As you progress, look for one-way passages, latching relays, fragile bridges, and periodic shutters. In later rooms, carry power cells to matching sockets and record deliveries for your earlier selves to repeat. The machine requires empty hands to rewind.
 
 ## Build
 

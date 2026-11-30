@@ -7,7 +7,7 @@ export interface HostClock { nowUs(): number }
 /** Connects timestamped browser input to a deterministic 60 Hz simulation. */
 export function installHost(
   canvas: HTMLCanvasElement, hud: HTMLElement, session: SessionPort, input: KeyboardPort, clock: HostClock,
-  floorArt?: HTMLImageElement,
+  floorArt?: HTMLImageElement, onRoomChanged?: (roomId: string) => void,
 ): () => void {
   const context = canvas.getContext("2d");
   if (!context) {
@@ -83,6 +83,7 @@ export function installHost(
     if (currentMode === "room-complete") {
       if (roomCompleteDrawn) {
         const transition = session.advanceRoom();
+        if (transition === "room-changed") onRoomChanged?.(session.readView().room.id);
         roomCompleteDrawn = false;
         resetAndDraw(transition, nowUs);
       } else {

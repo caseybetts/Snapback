@@ -31,3 +31,11 @@
 - **R27** Introduce at least four distinct new puzzle mechanics across the levels, in addition to all mechanics and objects in the first playable build. Each must give the player a different puzzle interaction or obstacle to reason about. Reusing an existing object in a different layout or changing its artwork does not count toward the four.
 - **R28** Use the faster movement speed from the revised version of The Crossing in every room, including Double Lock. The reference speed is 12 world units per tick at 60 simulation ticks per second.
 - **R29** The built game must be shareable as a static GitHub Pages project site. From a URL under the repository path, a player must be able to load the game and its assets and play all ten rooms using a desktop browser and keyboard. Compatibility can be verified by serving the build under an equivalent repository path. The project owner handles Pages setup and publication.
+
+## Post First Playtest
+- Player must be able to restart from the current room and not have to repay the entier game. In the future this may change to checkpoint levels, but for now each room is a checkpoint.
+- Number of seconds the time machine sends you back should be clearly visible on the time machine. It can take up nearly all the space on it.
+- Space can be a general interaction button so that it can still activate the time machine, but also be use to interact with objects.
+- The destination field in the sidebar can be removed.
+- Must add objects that can be picked up and used in the puzzles
+- Must have at least 10 more levels added for a total of 20 levels. These must be good puzzles. It's ok to have fewer than 20 if unable to come up with a good playable design. 

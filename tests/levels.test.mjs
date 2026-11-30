@@ -29,7 +29,8 @@ function rejects(asset, field, roomId) {
 
 test("U03.1 normalizes durations and generates four tagged perimeter walls", () => {
   const rooms = load().rooms;
-  assert.deepEqual(rooms.map(room => room.machine.rewindTicks), [660, 600]);
+  assert.equal(rooms.find(room => room.id === "crossing").machine.rewindTicks, 660);
+  assert.equal(rooms.find(room => room.id === "double-lock").machine.rewindTicks, 600);
   assert.deepEqual(rooms[0].walls.slice(0, 4).map(({ kind, id }) => [kind, id]), [
     ["wall", "boundary-north"], ["wall", "boundary-south"], ["wall", "boundary-west"], ["wall", "boundary-east"],
   ]);
@@ -164,16 +165,56 @@ test("U03.1 returns recursively frozen definitions detached from the authored as
   assert.equal(room.entry.x, prior);
 });
 
+test("U03.1 normalizes missing item arrays and detaches authored cells and sockets", () => {
+  const asset = freshPack();
+  const powerUpId = "power-up";
+  const powerAsset = asset.rooms[powerUpId];
+  const pack = load(asset);
+  const crossing = pack.rooms[0];
+  assert.deepEqual([crossing.cells, crossing.sockets], [[], []]);
+  const room = pack.rooms.find(candidate => candidate.id === powerUpId);
+  const [cell] = room.cells;
+  const [socket] = room.sockets;
+  for (const value of [room.cells, cell, cell.initialPosition, room.sockets, socket, socket.rect]) {
+    assert.ok(Object.isFrozen(value));
+  }
+  powerAsset.cells[0].initialPosition.x++;
+  powerAsset.sockets[0].rect.left++;
+  assert.notEqual(cell.initialPosition.x, powerAsset.cells[0].initialPosition.x);
+  assert.notEqual(socket.rect.left, powerAsset.sockets[0].rect.left);
+});
+
+test("U03.1 rejects collisions of item IDs, obstructed placements and invalid socket links", () => {
+  const roomId = "power-up";
+  for (const [field, alter] of [
+    ["cells.0.id", room => { room.cells[0].id = room.walls[0].id; }],
+    ["cells.0.initialPosition", room => { room.cells[0].initialPosition = { x: 780, y: 780 }; }],
+    ["sockets.0.accepts", room => { room.sockets[0].accepts = "blue"; }],
+    ["sockets.0.doorId", room => { room.doors[0].initialOpen = true; }],
+    ["sockets.0.doorId", room => { room.plates = [{ id: "linked-plate", rect: { ...room.sockets[0].rect }, doorId: room.doors[0].id }]; }],
+    ["sockets.0.rect", room => { room.sockets[0].rect = { ...room.walls[0].rect }; }],
+  ]) {
+    const asset = freshPack();
+    alter(asset.rooms[roomId]);
+    const result = loadLevelPack(asset);
+    assert.equal(result.ok, false, field);
+    assert.equal(result.error[0].roomId, roomId);
+    assert.equal(result.error[0].field, field);
+  }
+});
+
 test("U03.2 progression follows the explicit asset order and returns canonical room definitions", () => {
   for (const order of [levelAsset.order, [...levelAsset.order].reverse()]) {
     const pack = load({ ...levelAsset, order });
     const start = firstRoom(pack);
     assert.equal(start.id, order[0]);
     assert.strictEqual(start, pack.rooms[0]);
-    const next = successor(pack, start.id);
-    assert.equal(next.kind, "room");
-    assert.strictEqual(next.room, pack.rooms[1]);
-    assert.deepEqual(successor(pack, next.room.id), { kind: "complete" });
+    for (let index = 0; index < order.length - 1; index++) {
+      const next = successor(pack, order[index]);
+      assert.equal(next.kind, "room");
+      assert.strictEqual(next.room, pack.rooms[index + 1]);
+    }
+    assert.deepEqual(successor(pack, order.at(-1)), { kind: "complete" });
     assert.deepEqual(pack.rooms.map(room => room.id), order);
   }
 });
@@ -205,7 +246,9 @@ function entryFixture() {
 }
 
 test("U03.3 the teaching sequence adds an independent plate and a second gate half", () => {
-  const [intro, doubleLock] = load().rooms;
+  const rooms = load().rooms;
+  const intro = rooms.find(room => room.id === "crossing");
+  const doubleLock = rooms.find(room => room.id === "double-lock");
   assert.equal(intro.plates.length, 1);
   assert.equal(intro.doors.length, 1);
   assert.equal(doubleLock.plates.length, 2);
