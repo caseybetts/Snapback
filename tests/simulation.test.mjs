@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadLevelPack } from "../dist/js/levels.js";
-import { fixturePacks, levelAsset } from "../dist/js/rooms.js";
+import { loadLevelPack } from "../scripts/baseline-fixtures.mjs";
+import { fixturePacks, levelAsset } from "../scripts/baseline-fixtures.mjs";
 import { simulateStep, validateLanding } from "../dist/js/simulation.js";
 import { avatarFootprint, contains, firstPositiveOverlap, overlapsInterior, pairHitbox, resolveLiveMotion } from "../dist/js/geometry.js";
 import { canActivate, heldPlates, liveAtExit, reconcileDoors, validTerminal } from "../dist/js/puzzles.js";
@@ -65,7 +65,7 @@ test("U08.3 isolated tangency is safe, endpoint touch is safe, and next-step inw
     { from: { x: 4, y: 0 }, to: { x: 4, y: 0 }, stopFraction: { n: 0n, d: 1n } }, endpointBox).n, 0n);
 });
 
-test("U09.1 plates, activation containment, terminal matching, and live-only exit predicate", () => {
+test("U09.1 plates, half-overlap activation, terminal matching, and live-only exit predicate", () => {
   const plate = room.plates[0].rect;
   const edgePose = pose(1, "live", plate.left - room.movement.halfWidth, (plate.top + plate.bottom) / 2);
   assert.equal(heldPlates(room, [edgePose]).has("plate-upper"), false);
@@ -75,9 +75,11 @@ test("U09.1 plates, activation containment, terminal matching, and live-only exi
   const machine = room.machine.rect;
   const fitCenter = { x: machine.left + room.movement.halfWidth, y: (machine.top + machine.bottom) / 2 };
   const contained = pose(1, "live", fitCenter.x, fitCenter.y);
-  const outside = pose(1, "live", fitCenter.x - 1, fitCenter.y);
+  const halfway = pose(1, "live", machine.left, fitCenter.y);
+  const outside = pose(1, "live", machine.left - 1, fitCenter.y);
   assert.equal(canActivate(room, contained, true), true);
   assert.equal(canActivate(room, contained, false), false);
+  assert.equal(canActivate(room, halfway, true), true);
   assert.equal(canActivate(room, outside, true), false);
   assert.equal(canActivate(room, pose(1, "replay", fitCenter.x, fitCenter.y), true), false);
 

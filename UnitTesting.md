@@ -1,5 +1,35 @@
 # Snapback unit testing report
 
+## Post Third Playtest unit run (R42–R49)
+
+**Run date** December 7, 2026
+
+**Result** 172 passed, 0 failed, 0 skipped. The TypeScript and static asset build passed.
+
+The initial run reported 148 passed and 9 failed, including a suite that stopped while loading an invalid room asset. The object booth was relocated to keep its interaction reach separate from the avatar booth. Startup fixtures now supply a browser location, the completion view fixture records its clear, and the activation and artwork checks use half overlap and current puzzle labels.
+
+[Third playtest unit checks](tests/third-playtest.test.mjs) cover authored paint regions and booth clearance, the half overlap threshold, numbered lock states, version 1 checkpoint migration, and preserving the original cell ID while rejecting a missing sender or blocked tray. [Current campaign routes](tests/current-campaign.test.mjs) clear all 21 production rooms. The revised routes use the recessed machine and plate in Return Route, the far machine and held plate in Bridge Relay, and the full send, rewind, retrieval and installation sequence in Object Time Machine.
+
+Timing probes showed that a cardinal approach to the object room bridge could miss the replay after a 10-second rewind. The avatar rewind is now 11 seconds. Bridge Relay's relocated machine made its prior 22-second rewind leave a long idle interval; the duration is now 10 seconds. The Return Route fixture approaches the plate gate below the one-way passage and aligns with the wall opening after crossing.
+
+Reproduce with `npm run build` followed by `node --test --test-isolation=none --test-reporter=tap tests/*.test.mjs`.
+
+## Post Second Playtest unit run (R36–R41)
+
+**Run date** December 7, 2026
+
+**Result** 166 passed, 0 failed, 0 skipped. The TypeScript/static build passed.
+
+The initial run passed 75 of 135 earlier checks. Earlier exact-coordinate and route cases now use a pinned R01–R35 fixture in tests/fixtures/first-playtest.json through scripts/baseline-fixtures.mjs. That fixture was derived from the local authored layouts before edge conversion, with the previous 12-unit movement setting. The same production loader, geometry, simulation and session code execute those regressions. DOM harnesses and input/HUD expectations were updated for touch controls, diagonals and entry animation.
+
+The current campaign is tested separately through the production assets and fixed-point loader. tests/second-playtest.test.mjs covers keyboard aliases and release order, opposing inputs, touch timestamps and combined actions, normalized eight-direction speed, diagonal wall/corner and pair sweeps, passage normals, edge doorway placement, stale entry acknowledgments, exact paint depletion and refill, retired owners' marks, immutable history branches, and fractional-coordinate interaction cues. tests/current-campaign.test.mjs completes all 20 current rooms through real session commands, including their gates, item events, rewinds and completion animations.
+
+scripts/current-campaign-routes.mjs derives current commands from the earlier authored trajectory and waits, adapting displacement to 18 units and extending the approach to each edge exit. Timed Delivery exposed an unintended eastward exit corridor through its shutter divider. Its exit now opens north from the powered hub, preserving the socket gate. Power Up's route now aligns with the edge doorway before exiting.
+
+Reproduce with `npm run build` followed by `node --test --test-isolation=none --test-reporter=tap tests/*.test.mjs`.
+
+After the system phase changed the completion-frame HUD, minimum duration-label font and mobile canvas sizing, all 166 unit checks were rerun and passed.
+
 ## First playable baseline
 
 **Run date** November 29, 2026  

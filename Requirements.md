@@ -39,3 +39,22 @@
 - The destination field in the sidebar can be removed.
 - Must add objects that can be picked up and used in the puzzles
 - Must have at least 10 more levels added for a total of 20 levels. These must be good puzzles. It's ok to have fewer than 20 if unable to come up with a good playable design. 
+
+## Post Second Playtest
+- **R36** Must have the option to use W/A/S/D for movement. Both arrows and WASD keys should be active by default and not need any action by the player to use.
+- **R37** Avatar should have the ability to move diagonally.
+- **R38** Should be mobile friendly and use the most common/accepted method for avatar movement on mobile devices.
+- **R39** Enerance and Exit need to be on the edges of the map. Upon exit the avatar should move off the screen then the round is over. Upon enterance the avatar should be seen entering through the door at the start of the round. Avatar should stop as soon as his entire body is on the map (or a few pixels in). Enterance animation should less than .5 seconds.
+- **R40** Must have one level with a "wet paint" feature. This is a spot on the ground of 'wet paint' and when the avatar walks into it his wet paint value is 100%. Once he leaves the spot he will leave tracks wherever he walks. Each step (or square) that leaves paint will decrease his paint value by 1%. When his paint value reaches 0% he no longer will leave footprints.
+- **R41** Avatar should move 50% faster than they currently do.
+
+## Post Third Playtest
+- **R42** Must be more levels with paint
+- **R43** Must have a level selection grid so that the player may select their level. Levels will start as locked until adjacent levels are passed, however, for testing purposes levels can all be unlocked. They should visually be locked or unlocked, but for now I can click on any one and play it.
+- **R44** Time machine must be easier to activate. I find that I seem to be visually inside the time machine, but I'm not within the activation area. The activation area should be expanded to work when the avatar is halfway inside the visual area of the box. There should also be a visual indicator of the avatar being in the activation area like the time machine glowing or changing color or something similar.
+- **R45** Levels should have numer identifiers
+- **R46** When time machine is activated the entire map should flash in a smooth way to indicate that the avatar has traveled back in time.
+- **R47** Must have some levels where the time machine is in a different location and include some levels where time machine is behind a wall or bridge.
+- **R48** Include a new feature of an object-only time machine that the avatar can put in the object and have it travel back in time. This could potentially be use to double up objects which is good, but maybe have a cooldown on that time machine so that not too many objects can be created.
+- **R49** Entrance and exit should not be shapes on the map, they should be holes or gaps in the wall that the avatar can pass through.
+

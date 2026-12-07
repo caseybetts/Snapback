@@ -1,8 +1,8 @@
 # Snapback component design
 
-This design assigns ownership, interfaces, and integration checks for R01–R35 and system scenarios S01–S19. Section 8 records the post-demo contracts. Section 9 defines the latest contracts where this round changes them. [Requirements](Requirements.md) · [System design](SystemDesign.md)
+This design assigns ownership, interfaces, and integration checks for R01–R41 and system scenarios S01–S24. Section 10 defines the Post Second Playtest target and takes precedence for the contracts it changes. [Requirements](Requirements.md) · [System design](SystemDesign.md)
 
-The system design is a proposed baseline. This document carries forward continuous cardinal movement, timeline failure on direct avatar collisions, control during pre-entry time, and door transitions at tick boundaries. Additional conventions that affect play are identified in section 6.
+R36–R41 are implemented. Automated component results are recorded in ComponentTesting.md. Section 10 extends movement to eight directions while carrying forward timeline failure on direct avatar collisions, control during pre-entry time, and door transitions at tick boundaries.
 
 ## 1. Component map
 
@@ -254,3 +254,68 @@ After the movement sweep, resolve retirements and arrivals using the existing co
 | I15 | C01, C02, C04, C07, C09, C10 | S15, S16 | Verify the displayed duration and signed countdown. Drive Space through all interactions and occupied-machine priority. Check the cue against the action and verify the Destination row is gone. |
 | I16 | C03–C10 | S16, S17 | Replay a cell handoff through two rewinds, verify positive and negative snapshots and socket-door state, and inject an unavailable required cell or blocked drop. Confirm frozen attribution and no partial changes. R restores the authored object state. |
 | I17 | C01, C03, C04, C10–C12 | S18, S19 | Clear all retained rooms using their solution fixtures and verify progress saving, active count, final completion, and the production repository-path package. |
+
+## 10. Post Second Playtest component contracts
+
+These planned changes implement SystemDesign section 10. Existing component IDs remain stable.
+
+| Components | Requirements | Ownership and interface changes |
+|---|---|---|
+| C01 Runtime, C02 Input | R36–R38 | Extend C02 to keyboard and pointer sources. Produce eight-direction or idle commands with one action edge per press. Track physical keys and pointer IDs independently. Timestamp both sources into the same fixed-step queue. C01 owns listener setup/disposal, pointer capture and cancellation, focus cleanup, and transition time rebasing. |
+| C03 Content | R39–R41 | Validate edge doorway definitions, inward normals, aperture clearance, canonical entry pose, optional paint regions and the shared 18-unit speed. Adapt all shipping rooms and their route fixtures. Put the paint patch on Power Up's entry-to-cell route. Retain stable IDs and room order. |
+| C04 Session | R39, R14, R30 | Own entering, playing, exiting and terminal phases and their transition generation. Entering freezes tick zero. Exit success is terminal for simulation before walk-off. Accept an animation-finished notification only for the matching phase/generation, exactly once. Restart invalidates prior notifications. C12 saves only active-room changes after walk-off. |
+| C05 History | R40 | Own immutable snapshots of paint marks and per-avatar paint state along with existing object state. Restore and branch atomically. Share immutable mark prefixes to avoid copying every prior mark per tick. |
+| C06 Replay | R37, R40–R41 | Store resolved diagonal motion with exact within-tick timing. Keep old cardinal/stationary fixtures valid. Paint is derived by C07/C09 from actual resolved paths and restored history. Recordings constrain motion and deliberate item actions. |
+| C07 Simulation, C08 Collision | R37, R41 | C08 resolves a two-axis sweep to the earliest obstacle and clips the entire move. Retain exact pair-contact ordering and grazing allowances. Directional passage checks use the permitted normal component. C07 supplies resolved paths to paint processing and commits all object/paint changes through C04. |
+| C09 Puzzle rules | R40 | Compute patch contact, refill, distance-spaced marks, depletion and parity deterministically for all active avatars. Return staged paint state and append-only marks. Paint has no collision or controller role. Rewind roster reconciliation preserves historical paint, removes retired state and initializes newly born live versions empty. |
+| C10 Presentation | R38–R40 | Project immutable paint marks, touch controls and transition endpoints. Draw full-room responsive layouts with controls outside the floor. Animate entry/walk-off from elapsed presentation time, then notify C04 through C01. Suspend animation elapsed time when hidden. Presentation never advances simulation time. |
+| C11 Packaging, C12 Checkpoints | R38–R39 | Package mobile CSS and controls with relative asset paths. Keep checkpoint storage based on stable active room IDs and preserve failure fallback. |
+
+### Shared interface details
+
+Extend Direction with four diagonals and keep cardinal literals and idle. All input adapters return this shared command. Space and Interact share a release latch per source and yield at most one combined action per boundary. Opposing source directions cancel using signed axis sums. Pointer interaction is independent of movement pointer ownership.
+
+Use integer fixed-point positions internally with 1,024 subunits per world unit for diagonal resolution. Convert authored world coordinates once in C03, expose explicit projection conversion to C10, and use integer/fraction operations throughout C04–C09. Full-path motion may change both coordinates. Clips round toward the starting position to remain outside solids. Account for the resulting short endpoint adjustment consistently in recorded paths and sweeps.
+
+Extend snapshots with paint state keyed by avatar ID and immutable marks containing owner ID, position, orientation and left/right foot. At births initialize zero paint and distance. At retirement remove carried paint while keeping existing ground marks. A rewind restores matching historical owners before adding the new live avatar. An inconsistent owner map is a diagnostic. Never mutate a prior snapshot during append or branch replacement.
+
+For transitions expose phase, generation, duration and source/target poses in the view. Acknowledgments carry the generation and phase. C01 blocks gameplay commands during animations, retains Restart priority, clears pending action edges and rebases elapsed time before resuming. At exit C04 freezes the last committed room scene and marks success before publishing the exiting phase. Entry uses the next room's initial scene.
+
+### Planned component verification
+
+| ID | Components | System coverage | Pass condition |
+|---|---|---|---|
+| I18 | C01–C02, C04, C06–C08 | S20 | Mixed aliases and source cancellation produce stable diagonal commands. New speed and geometry agree between live motion, sealed replay, pair sweeps, doors and passages. |
+| I19 | C01–C02, C10–C11 | S21 | Two touch pointers move and interact simultaneously without scrolling the control surface. Cancellation releases movement. Rotation preserves the attempt and controls remain outside the map. Keyboard stays usable. |
+| I20 | C01, C03–C04, C06, C10, C12 | S22 | No simulation tick or recording is appended during entry/walk-off. A successful exit freezes obligations, advances once after matching acknowledgment, and saves the new checkpoint. Stale acknowledgments after restart cannot advance a room. |
+| I21 | C03–C10 | S23 | Resolved motion deposits the correct distance-spaced marks. Rewind, replay birth/retirement and branch replacement keep paint ownership and visible marks consistent. Item and door outcomes are independent of paint. |
+| I22 | C03–C04, C07–C12 | S24, S21–S22 | Updated full campaign route fixtures pass at 18 units with edge doors, diagonals, and Power Up paint. Static delivery and checkpoint resume work on the mobile target browsers. |
+
+## 11. Post Third Playtest component contracts
+
+These design contracts trace [SystemDesign section 11](SystemDesign.md#11-post-third-playtest-system-design).
+
+| Components | Requirements | Ownership and interfaces |
+|---|---|---|
+| C01 Runtime, C02 Input, C10 Presentation | R43, R45 | C10 renders a numbered grid with accessible buttons, progress text and focus restoration. C01 opens and dismisses the grid as a modal, suspends stepping and presentation elapsed time while open, clears stale input edges, and rebases the clock on dismissal or selection. Touch controls below the modal relinquish pointer ownership. |
+| C03 Content, C04 Session, C12 Persistence | R43, R45 | C03 exposes stable IDs and one-based indices. C04 owns the current room, completion set, tile eligibility and explicit room selection. By default a tile is eligible if it is first, cleared, or follows a cleared tile. Publish a clear exactly once when a legal exit commits. Separate the clear event from active-room changes after walk-off or selection. C12 persists active ID and known cleared IDs per base path. |
+| C08 Geometry, C09 Interaction, C06 Replay, C07 Simulation | R44 | Expose one fixed-point machine reach predicate for interaction selection and terminal validation. Use the committed end pose for action evaluation. Keep the recorded pose exact. C07 validates the restored landing against the destination's blockers and other avatars. C10 uses the same projected interaction state for glow and cue. |
+| C04 Session, C01 Runtime, C10 Presentation | R46 | Publish an attempt-scoped rewind signal only after atomic branch commit. C01 starts or restarts a visible-time pulse on a new signal and clears it on attempt replacement. C10 draws a room-only overlay without changing input, fixed-step time or the entry/exit acknowledgment protocol. |
+| C03 Content, C09 Paint, C07 Simulation | R42, R47 | C03 owns the revised wall bay, bridge approach, paint placements and route fixtures. Existing paint and bridge resolvers remain authoritative for runtime behavior. Validate machine approach and landing clearance and preserve solvability and replay timing in the revised rooms. |
+| C03 Content, C04 Session, C08 Geometry, C10 Presentation | R49 | C03 supplies one shared aperture description for each opening. C10 clips perimeter geometry and ornamentation to those openings. C04 and C08 preserve canonical entry poses, exit thresholds and gameplay bounds. |
+| C03 Content, C04 Session, C05 History, C06 Replay, C07 Simulation, C09 Interaction, C10 Presentation | R48 | C03 validates an optional object booth, accepted type and output tray. C09 resolves readiness and staged item changes. C04 owns the transfer record and one-send budget for the attempt. C05 supplies ownership and placement history and snapshots the item's location. C06 records the sender's booth action as a receipt. C07 applies the scheduled arrival and validates the receipt. C10 displays the same readiness result, destination tick, pending transfer and exhausted booth. |
+
+### Object transfer transaction
+
+On the send boundary C07 proposes a transfer using the sender, original item ID, booth, send tick and arrival tick. C04 checks committed history and the staged boundary for continuous carriage and historical tray clearance. If accepted, commit the location change to in transit, the recorded send receipt, and the attempt-scoped transfer record together. The avatar stays in place at the resolved pose and normal time continues. A rejection leaves item ownership and booth budget unchanged.
+
+Before the separate avatar rewind, a pending record removes the item from play. C04 checks rewind destination eligibility before accepting the rewind action. The successful branch commit arms arrival without discarding the attempt record. If landing on arrival, resolve placement against the restored world and historical sender during the rewind transaction. For an earlier landing, C07 stages arrival during boundary resolution before live interactions. Reassign the original item from the recorded sender to the tray. Mark arrival in the resulting snapshot so future branches after it use ordinary item history. Before that tick, replay the arrival from the retained attempt record. At the original send tick the replay validates its recorded booth receipt against the armed record and its pose. Treat it as a recorded action with no second transfer. Retain normal contradiction precedence and publish item or tray attribution if the scheduled arrival fails.
+
+### Integration verification
+
+| ID | System coverage | Evidence to require |
+|---|---|---|
+| I23 | S26 | Open the grid during play and transitions. Dismiss and resume without a tick jump. Select a room, invalidate stale input and transition acknowledgments, and start its entry once. Verify clearing and selection persist distinct fields and storage failure leaves the running session usable. |
+| I24 | S27 | Verify cue, glow, live activation and replay terminal eligibility at the same overlap boundary. On success the restored room pulses once while stepping continues. Failed rewind, restart and changing rooms each leave the expected pulse state. |
+| I25 | S25, S29 | Exercise both changed routes in actual sessions and verify paint behavior. Compare boundary apertures to artwork and transition endpoints on west/east and north edges, with no collision or route regressions. |
+| I26 | S28 | Send without rewinding, fail a late retrieval, then exercise a successful exact and earlier landing in separate attempts. Verify scheduled arrival, sender receipt, subsequent rewinds, live pickup, a changed ownership or blocked tray contradiction, and budget reset on restart. |

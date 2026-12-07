@@ -1,11 +1,16 @@
+import { scaleRoom } from "./coordinates.js";
+import { POSITION_SCALE, type CardinalDirection } from "./types.js";
 import {
-  TICK_RATE, type CellDefinition, type CellLocation, type Diagnostic, type MovementConfig, type ObjectId, type Rect, type Region, type SocketDefinition,
+  TICK_RATE, type CellDefinition, type CellLocation, type Diagnostic, type MovementConfig, type ObjectBooth, type ObjectId, type Rect, type Region, type SocketDefinition,
   type Result, type RoomDefinition, type Solid, type ValidatedLevelPack, type Vec2,
 } from "./types.js";
 import { contains, overlapsInterior } from "./geometry.js";
 import { canPlaceCell } from "./interactions.js";
 
 export interface RoomAsset {
+  entryDoor?: Region & { inward: CardinalDirection };
+  exitDoor?: Region & { inward: CardinalDirection };
+  paintPatches?: readonly Region[];
   id: string;
   title: string;
   hint: string;
@@ -13,10 +18,11 @@ export interface RoomAsset {
   walls: readonly Region[];
   entry: Vec2;
   machine: Region & { activationCenter: Vec2; rewindSeconds: number };
+  objectBooth?: ObjectBooth;
   exit: Region;
   plates: readonly (Region & { doorId: string })[];
   doors: readonly (Region & { initialOpen: boolean })[];
-  passages?: readonly (Region & { allowedDirection: Exclude<import("./types.js").Direction, "idle"> })[];
+  passages?: readonly (Region & { allowedDirection: CardinalDirection })[];
   relays?: readonly (Region & { doorId: string })[];
   bridges?: readonly Region[];
   shutters?: readonly (Region & { periodTicks: number; openTicks: number; phaseOffsetTicks: number })[];
@@ -237,6 +243,22 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
   const machine = Object.freeze({ ...region(room.machine, "machine"), rewindTicks });
   const exit = Object.freeze(region(room.exit, "exit"));
   requireValue(!overlapsInterior(machine.rect, exit.rect), "exit", "The machine and exit regions overlap.");
+  const parseDoorway = (value: unknown, field: string) => {
+    const rawDoor = record(value, field);
+    const doorway = region(value, field);
+    const inward = rawDoor.inward;
+    requireValue(inward === "east" || inward === "west" || inward === "north" || inward === "south", field, "Invalid doorway normal.");
+    const r = doorway.rect;
+    const edge = inward === "east" ? r.left === bounds.left : inward === "west" ? r.right === bounds.right : inward === "south" ? r.top === bounds.top : r.bottom === bounds.bottom;
+    const width = inward === "east" || inward === "west" ? r.bottom - r.top : r.right - r.left;
+    requireValue(edge && width > 2 * Math.max(movement.halfWidth, movement.halfHeight), field, "Doorway must have a clear edge aperture wider than the avatar.");
+    requireValue(!interior.some(wall => overlapsInterior(wall.rect, r)), field, "Doorway corridor is obstructed.");
+    return Object.freeze({ ...doorway, inward });
+  };
+  const entryDoor = room.entryDoor === undefined ? undefined : parseDoorway(room.entryDoor, "entryDoor");
+  const exitDoor = room.exitDoor === undefined ? undefined : parseDoorway(room.exitDoor, "exitDoor");
+  const paintPatches = Object.freeze((room.paintPatches === undefined ? [] : array(room.paintPatches, "paintPatches"))
+    .map((value, index) => Object.freeze(region(value, "paintPatches." + index))));
   const entry = point(room.entry, "entry");
   const entryBox = footprint(entry, movement, "entry");
   requireValue(contains(bounds, entryBox) &&
@@ -245,6 +267,25 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
   const landing = footprint(point(machineRaw.activationCenter, "machine.activationCenter"), movement, "machine");
   requireValue(contains(machine.rect, landing) && !walls.some(wall => overlapsInterior(wall.rect, landing)),
     "machine.activationCenter", "Expected a clear pose wholly inside the machine.");
+  let objectBooth: ObjectBooth | undefined;
+  if (room.objectBooth !== undefined) {
+    const field = "objectBooth";
+    const rawBooth = record(room.objectBooth, field);
+    const booth = region(room.objectBooth, field);
+    const accepts = identifier(rawBooth.accepts, field + ".accepts");
+    const rewindTicks = integer(rawBooth.rewindTicks, field + ".rewindTicks");
+    const output = point(rawBooth.output, field + ".output");
+    requireValue(rewindTicks > 0 && rewindTicks < machine.rewindTicks, field + ".rewindTicks",
+      "Object travel must be positive and shorter than the avatar rewind.");
+    requireValue(cells.some(cell => cell.type === accepts), field + ".accepts", "Object booth type must match a room cell.");
+    const r = booth.rect;
+    const reach = { left: r.left - 2 * movement.halfWidth, top: r.top - 2 * movement.halfHeight,
+      right: r.right + 2 * movement.halfWidth, bottom: r.bottom + 2 * movement.halfHeight };
+    requireValue(![...walls, ...doors, ...passages, ...bridges, ...shutters, ...relays, exit].some(o => overlapsInterior(o.rect, r)) &&
+      !overlapsInterior(entryBox, r) && ![machine, ...sockets].some(o => overlapsInterior(o.rect, reach)),
+      field + ".rect", "Object booth must have clear floor and separate interaction reach from machines and sockets.");
+    objectBooth = Object.freeze({ ...booth, accepts, output, rewindTicks });
+  }
   for (let index = 0; index < sockets.length; index++) {
     const socket = sockets[index]!;
     requireValue(!walls.some(item => overlapsInterior(item.rect, socket.rect)) && !doors.some(item => overlapsInterior(item.rect, socket.rect)) &&
@@ -280,7 +321,7 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
     id: roomId,
     title: identifier(room.title, "title"),
     hint: identifier(room.hint, "hint"),
-    bounds, walls, entry, machine, exit, plates, doors, passages, relays, bridges, shutters, cells, sockets, movement,
+    bounds, walls, entry, machine, exit, plates, doors, passages, relays, bridges, shutters, cells, sockets, movement, entryDoor, exitDoor, paintPatches, objectBooth,
   });
   const initialCells: Record<ObjectId, CellLocation> = Object.create(null);
   for (const [index, cell] of cells.entries()) {
@@ -288,7 +329,17 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
       `cells.${index}.initialPosition`, `Cell "${cell.id}" has an obstructed starting position.`);
     initialCells[cell.id] = { kind: "ground", position: cell.initialPosition };
   }
-  return parsed;
+  if (objectBooth) requireValue(canPlaceCell(parsed, initialCells, objectBooth.output),
+    "objectBooth.output", "Expected clear tray floor separate from initial cells.");
+  const scaled = scaleRoom(parsed, POSITION_SCALE);
+  const safeGeometry = (value: unknown): boolean => {
+    if (typeof value === "number") return Number.isSafeInteger(value);
+    if (Array.isArray(value)) return value.every(safeGeometry);
+    if (value && typeof value === "object") return Object.values(value).every(safeGeometry);
+    return true;
+  };
+  requireValue(safeGeometry(scaled), "room", "Scaled coordinates exceed the safe integer range.");
+  return scaled;
 }
 
 export function loadLevelPack(asset: unknown, tickRateHz = TICK_RATE): Result<ValidatedLevelPack, Diagnostic[]> {

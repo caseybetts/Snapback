@@ -6,8 +6,8 @@ import { once } from 'node:events';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildScene, renderFrame } from '../dist/js/presentation.js';
-import { loadLevelPack } from '../dist/js/levels.js';
-import { levelAsset } from '../dist/js/rooms.js';
+import { loadLevelPack } from '../scripts/baseline-fixtures.mjs';
+import { levelAsset } from '../scripts/baseline-fixtures.mjs';
 import { createSession } from '../dist/js/session.js';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -33,7 +33,7 @@ function canvasHarness() {
   });
   const elements = new Map();
   const document = { getElementById(id) {
-    if (!elements.has(id)) elements.set(id, { textContent: '', hidden: false, attributes: {}, setAttribute(k, v) { this.attributes[k] = v; } });
+    if (!elements.has(id)) elements.set(id, { textContent: '', hidden: false, attributes: {}, addEventListener() {}, removeEventListener() {}, style: { setProperty() {} }, setAttribute(k, v) { this.attributes[k] = v; } });
     return elements.get(id);
   } };
   return { calls, ctx, document, elements, hud: { ownerDocument: document } };
@@ -75,14 +75,14 @@ test('U10.2–U10.3 artwork precedes puzzle geometry, avatars, and visible failu
   const art = { complete: true, naturalWidth: 64 };
   renderFrame(browser.ctx, browser.hud, scene, 0, art);
   const drawImage = browser.calls.findIndex(call => call[0] === 'drawImage');
-  const exitLabel = browser.calls.findIndex(call => call[0] === 'fillText' && call[1] === 'EXIT');
+  const puzzleLabel = browser.calls.findIndex(call => call[0] === 'fillText' && call[1] === 'PLATE');
   const replayLabel = browser.calls.findIndex(call => call[0] === 'fillText' && call[1] === 'V7');
   const avatarLabel = browser.calls.findIndex(call => call[0] === 'fillText' && call[1] === 'LIVE');
   const overlayStroke = browser.calls.map((call, index) => [call, index]).filter(([call]) => call[0] === 'stroke').at(-1)?.[1] ?? -1;
-  assert.ok(drawImage >= 0 && drawImage < exitLabel, 'background artwork is painted before puzzle objects');
-  assert.ok(exitLabel < replayLabel && replayLabel < avatarLabel, 'the live avatar is painted above the overlapping replay');
+  assert.ok(drawImage >= 0 && drawImage < puzzleLabel, 'background artwork is painted before puzzle objects');
+  assert.ok(puzzleLabel < replayLabel && replayLabel < avatarLabel, 'the live avatar is painted above the overlapping replay');
   assert.ok(overlayStroke > avatarLabel, 'failure emphasis is painted above the affected avatar');
-  assert.equal(browser.elements.get('status-detail').textContent, 'You collided with a shutter at 0.03 s. Press R to retry.');
+  assert.equal(browser.elements.get('status-detail').textContent, 'You collided with a shutter at 0.03 s. Press R or Restart to retry.');
 });
 
 test('U10.3 startup schedules gameplay before artwork loads and draws it once available', async () => {
@@ -90,7 +90,7 @@ test('U10.3 startup schedules gameplay before artwork loads and draws it once av
   const calls = [];
   const elements = new Map();
   const getElementById = id => {
-    if (!elements.has(id)) elements.set(id, { textContent: '', hidden: false, setAttribute() {} });
+    if (!elements.has(id)) elements.set(id, { textContent: '', hidden: false, setAttribute() {}, addEventListener() {}, removeEventListener() {}, style: { setProperty() {} } });
     return elements.get(id);
   };
   const ctx = new Proxy({ canvas: { width: 0, height: 0 } }, { get(t, k) { return k in t ? t[k] : (...args) => calls.push([k, ...args]); }, set(t, k, v) { t[k] = v; return true; } });
@@ -100,9 +100,10 @@ test('U10.3 startup schedules gameplay before artwork loads and draws it once av
   let nextFrame;
   const images = [];
   const listeners = new Map();
-  globalThis.window = { devicePixelRatio: 1, addEventListener(type, fn) { listeners.set(type, fn); }, removeEventListener() {} };
+  globalThis.window = { location: { href: 'http://127.0.0.1/Snapback/' }, devicePixelRatio: 1,
+    addEventListener(type, fn) { listeners.set(type, fn); }, removeEventListener() {} };
   globalThis.document = { visibilityState: 'visible', hasFocus: () => true,
-    addEventListener() {}, removeEventListener() {},
+    addEventListener() {}, removeEventListener() {}, style: { setProperty() {} },
     querySelector(selector) { return selector === '#room-canvas' ? canvas : selector === '#game-hud' ? hud : null; },
     getElementById };
   class MockImage {
@@ -120,7 +121,7 @@ test('U10.3 startup schedules gameplay before artwork loads and draws it once av
     assert.equal((await stat(new URL(expected))).isFile(), true);
     assert.equal(typeof nextFrame, 'function', 'gameplay starts while the asset is loading');
     assert.equal(calls.some(([name]) => name === 'drawImage'), false);
-    assert.equal(getElementById('game-status').textContent, 'Playing');
+    assert.equal(getElementById('game-status').textContent, 'Entering');
 
     images[0].complete = true;
     images[0].naturalWidth = 64;

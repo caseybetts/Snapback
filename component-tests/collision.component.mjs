@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSession } from "../dist/js/session.js";
-import { loadLevelPack } from "../dist/js/levels.js";
+import { loadLevelPack } from "../scripts/baseline-fixtures.mjs";
 import { createTrackBuilder, stageAppend, applyAppend, stageSeal } from "../dist/js/replay.js";
 import { heldPlates, reconcileDoors } from "../dist/js/puzzles.js";
 import { avatarFootprint, firstSolidPenetration } from "../dist/js/geometry.js";

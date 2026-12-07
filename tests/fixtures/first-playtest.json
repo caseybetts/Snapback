@@ -1,0 +1,3469 @@
+{
+  "levelAsset": {
+    "order": [
+      "crossing",
+      "return-route",
+      "double-lock",
+      "relay-lab",
+      "service-tunnel",
+      "test-span",
+      "load-test",
+      "pulse-chamber",
+      "phase-shift",
+      "final-experiment",
+      "power-up",
+      "matching-circuit",
+      "handoff",
+      "return-service",
+      "power-and-pressure",
+      "timed-delivery",
+      "bridge-relay",
+      "two-deliveries",
+      "keep-the-route-clear",
+      "last-light"
+    ],
+    "rooms": {
+      "crossing": {
+        "id": "crossing",
+        "title": "The Crossing",
+        "hint": "Hold the plate for a few seconds, then return to the machine and rewind. Go right past the plate's column, then up to line up with the door. If the door is closed, wait for your replay.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 4608,
+          "bottom": 2560
+        },
+        "walls": [
+          {
+            "id": "divider-north",
+            "rect": {
+              "left": 2560,
+              "top": 0,
+              "right": 2816,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "divider-south",
+            "rect": {
+              "left": 2560,
+              "top": 1536,
+              "right": 2816,
+              "bottom": 2560
+            }
+          }
+        ],
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 11
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 3968,
+            "top": 1152,
+            "right": 4224,
+            "bottom": 1408
+          }
+        },
+        "plates": [
+          {
+            "id": "plate-upper",
+            "rect": {
+              "left": 896,
+              "top": 384,
+              "right": 1152,
+              "bottom": 640
+            },
+            "doorId": "door-upper"
+          }
+        ],
+        "doors": [
+          {
+            "id": "door-upper",
+            "rect": {
+              "left": 2560,
+              "top": 1024,
+              "right": 2816,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          }
+        ],
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        }
+      },
+      "return-route": {
+        "id": "return-route",
+        "title": "Return Route",
+        "hint": "Take the right passage up to the plate and the left passage down to the machine. After rewinding, stay below the wall and head for the door.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 4608,
+          "bottom": 2560
+        },
+        "walls": [
+          {
+            "id": "loop-north-west",
+            "rect": {
+              "left": 0,
+              "top": 1024,
+              "right": 512,
+              "bottom": 1280
+            }
+          },
+          {
+            "id": "loop-north-middle",
+            "rect": {
+              "left": 768,
+              "top": 1024,
+              "right": 1792,
+              "bottom": 1280
+            }
+          },
+          {
+            "id": "loop-north-east",
+            "rect": {
+              "left": 2048,
+              "top": 1024,
+              "right": 2560,
+              "bottom": 1280
+            }
+          },
+          {
+            "id": "divider-north",
+            "rect": {
+              "left": 2560,
+              "top": 0,
+              "right": 2816,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "divider-south",
+            "rect": {
+              "left": 2560,
+              "top": 1536,
+              "right": 2816,
+              "bottom": 2560
+            }
+          }
+        ],
+        "entry": {
+          "x": 640,
+          "y": 1408
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 12
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 3968,
+            "top": 1152,
+            "right": 4224,
+            "bottom": 1408
+          }
+        },
+        "plates": [
+          {
+            "id": "plate-upper",
+            "rect": {
+              "left": 1152,
+              "top": 384,
+              "right": 1408,
+              "bottom": 640
+            },
+            "doorId": "door-upper"
+          }
+        ],
+        "doors": [
+          {
+            "id": "door-upper",
+            "rect": {
+              "left": 2560,
+              "top": 1024,
+              "right": 2816,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          }
+        ],
+        "passages": [
+          {
+            "id": "upper-approach",
+            "rect": {
+              "left": 1792,
+              "top": 1024,
+              "right": 2048,
+              "bottom": 1280
+            },
+            "allowedDirection": "north"
+          },
+          {
+            "id": "lower-return",
+            "rect": {
+              "left": 512,
+              "top": 1024,
+              "right": 768,
+              "bottom": 1280
+            },
+            "allowedDirection": "south"
+          }
+        ],
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        }
+      },
+      "double-lock": {
+        "id": "double-lock",
+        "title": "Double Lock",
+        "hint": "Use two rewinds to leave one replay on each plate. Both halves of the gate must be held open.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 4608,
+          "bottom": 2560
+        },
+        "walls": [
+          {
+            "id": "divider-north",
+            "rect": {
+              "left": 2560,
+              "top": 0,
+              "right": 2816,
+              "bottom": 1184
+            }
+          },
+          {
+            "id": "divider-south",
+            "rect": {
+              "left": 2560,
+              "top": 1376,
+              "right": 2816,
+              "bottom": 2560
+            }
+          }
+        ],
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 10
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 3968,
+            "top": 1152,
+            "right": 4224,
+            "bottom": 1408
+          }
+        },
+        "plates": [
+          {
+            "id": "plate-upper",
+            "rect": {
+              "left": 896,
+              "top": 384,
+              "right": 1152,
+              "bottom": 640
+            },
+            "doorId": "door-upper"
+          },
+          {
+            "id": "plate-lower",
+            "rect": {
+              "left": 896,
+              "top": 1664,
+              "right": 1152,
+              "bottom": 1920
+            },
+            "doorId": "door-lower"
+          }
+        ],
+        "doors": [
+          {
+            "id": "door-upper",
+            "rect": {
+              "left": 2560,
+              "top": 1184,
+              "right": 2816,
+              "bottom": 1280
+            },
+            "initialOpen": false
+          },
+          {
+            "id": "door-lower",
+            "rect": {
+              "left": 2560,
+              "top": 1280,
+              "right": 2816,
+              "bottom": 1376
+            },
+            "initialOpen": false
+          }
+        ],
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        }
+      },
+      "relay-lab": {
+        "id": "relay-lab",
+        "title": "Relay Lab",
+        "hint": "Touch the floor relay to latch its door open. The door stays open when you step away.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 4608,
+          "bottom": 2560
+        },
+        "walls": [
+          {
+            "id": "divider-north",
+            "rect": {
+              "left": 2560,
+              "top": 0,
+              "right": 2816,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "divider-south",
+            "rect": {
+              "left": 2560,
+              "top": 1536,
+              "right": 2816,
+              "bottom": 2560
+            }
+          }
+        ],
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 12
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 3968,
+            "top": 1152,
+            "right": 4224,
+            "bottom": 1408
+          }
+        },
+        "plates": [],
+        "doors": [
+          {
+            "id": "relay-door",
+            "rect": {
+              "left": 2560,
+              "top": 1024,
+              "right": 2816,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          }
+        ],
+        "relays": [
+          {
+            "id": "floor-relay",
+            "rect": {
+              "left": 1152,
+              "top": 384,
+              "right": 1408,
+              "bottom": 640
+            },
+            "doorId": "relay-door"
+          }
+        ],
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        }
+      },
+      "service-tunnel": {
+        "id": "service-tunnel",
+        "title": "Service Tunnel",
+        "hint": "The service wall has an eastbound upper passage and a westbound lower passage. Record the upper relay route, return below, and rewind.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 4608,
+          "bottom": 2560
+        },
+        "walls": [
+          {
+            "id": "divider-north",
+            "rect": {
+              "left": 2560,
+              "top": 0,
+              "right": 2816,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "divider-south",
+            "rect": {
+              "left": 2560,
+              "top": 1536,
+              "right": 2816,
+              "bottom": 2560
+            }
+          },
+          {
+            "id": "service-wall-north",
+            "rect": {
+              "left": 1536,
+              "top": 0,
+              "right": 1792,
+              "bottom": 320
+            }
+          },
+          {
+            "id": "service-wall-middle",
+            "rect": {
+              "left": 1536,
+              "top": 704,
+              "right": 1792,
+              "bottom": 1920
+            }
+          },
+          {
+            "id": "service-wall-south",
+            "rect": {
+              "left": 1536,
+              "top": 2304,
+              "right": 1792,
+              "bottom": 2560
+            }
+          }
+        ],
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 14
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 3968,
+            "top": 1152,
+            "right": 4224,
+            "bottom": 1408
+          }
+        },
+        "plates": [],
+        "doors": [
+          {
+            "id": "relay-door",
+            "rect": {
+              "left": 2560,
+              "top": 1024,
+              "right": 2816,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          }
+        ],
+        "relays": [
+          {
+            "id": "service-relay",
+            "rect": {
+              "left": 1920,
+              "top": 384,
+              "right": 2176,
+              "bottom": 640
+            },
+            "doorId": "relay-door"
+          }
+        ],
+        "passages": [
+          {
+            "id": "service-eastbound",
+            "rect": {
+              "left": 1536,
+              "top": 320,
+              "right": 1792,
+              "bottom": 704
+            },
+            "allowedDirection": "east"
+          },
+          {
+            "id": "service-return",
+            "rect": {
+              "left": 1536,
+              "top": 1920,
+              "right": 1792,
+              "bottom": 2304
+            },
+            "allowedDirection": "west"
+          }
+        ],
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        }
+      },
+      "test-span": {
+        "id": "test-span",
+        "title": "Test Span",
+        "hint": "The bridge collapses once you clear it. The lower passage leads back to the machine if you want to rewind and restore the span.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 4608,
+          "bottom": 2560
+        },
+        "walls": [
+          {
+            "id": "divider-north",
+            "rect": {
+              "left": 2560,
+              "top": 0,
+              "right": 2816,
+              "bottom": 896
+            }
+          },
+          {
+            "id": "divider-middle",
+            "rect": {
+              "left": 2560,
+              "top": 1664,
+              "right": 2816,
+              "bottom": 1920
+            }
+          },
+          {
+            "id": "divider-south",
+            "rect": {
+              "left": 2560,
+              "top": 2304,
+              "right": 2816,
+              "bottom": 2560
+            }
+          }
+        ],
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 15
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 3968,
+            "top": 1152,
+            "right": 4224,
+            "bottom": 1408
+          }
+        },
+        "plates": [],
+        "doors": [],
+        "bridges": [
+          {
+            "id": "fragile-span",
+            "rect": {
+              "left": 2560,
+              "top": 896,
+              "right": 2816,
+              "bottom": 1664
+            }
+          }
+        ],
+        "passages": [
+          {
+            "id": "return-west-only",
+            "rect": {
+              "left": 2560,
+              "top": 1920,
+              "right": 2816,
+              "bottom": 2304
+            },
+            "allowedDirection": "west"
+          }
+        ],
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        }
+      },
+      "load-test": {
+        "id": "load-test",
+        "title": "Load Test",
+        "hint": "Record a crossing and hold the far plate for a few seconds. Return by the westbound passage and rewind. Use the other lane, keeping someone on the bridge until both versions have entered.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 4608,
+          "bottom": 2560
+        },
+        "walls": [
+          {
+            "id": "bridge-north",
+            "rect": {
+              "left": 2560,
+              "top": 0,
+              "right": 2816,
+              "bottom": 768
+            }
+          },
+          {
+            "id": "bridge-south",
+            "rect": {
+              "left": 2560,
+              "top": 1792,
+              "right": 2816,
+              "bottom": 1920
+            }
+          },
+          {
+            "id": "bridge-bottom",
+            "rect": {
+              "left": 2560,
+              "top": 2304,
+              "right": 2816,
+              "bottom": 2560
+            }
+          },
+          {
+            "id": "exit-north",
+            "rect": {
+              "left": 3584,
+              "top": 0,
+              "right": 3840,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "exit-south",
+            "rect": {
+              "left": 3584,
+              "top": 1536,
+              "right": 3840,
+              "bottom": 2560
+            }
+          }
+        ],
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 16
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 3968,
+            "top": 1152,
+            "right": 4224,
+            "bottom": 1408
+          }
+        },
+        "plates": [
+          {
+            "id": "far-plate",
+            "rect": {
+              "left": 2944,
+              "top": 384,
+              "right": 3200,
+              "bottom": 640
+            },
+            "doorId": "exit-door"
+          }
+        ],
+        "doors": [
+          {
+            "id": "exit-door",
+            "rect": {
+              "left": 3584,
+              "top": 1024,
+              "right": 3840,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          }
+        ],
+        "bridges": [
+          {
+            "id": "wide-span",
+            "rect": {
+              "left": 2560,
+              "top": 768,
+              "right": 2816,
+              "bottom": 1792
+            }
+          }
+        ],
+        "passages": [
+          {
+            "id": "return-west-only",
+            "rect": {
+              "left": 2560,
+              "top": 1920,
+              "right": 2816,
+              "bottom": 2304
+            },
+            "allowedDirection": "west"
+          }
+        ],
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        }
+      },
+      "pulse-chamber": {
+        "id": "pulse-chamber",
+        "title": "Pulse Chamber",
+        "hint": "Watch the shutter's pulse, wait in the clear area beside it, and cross while its opening is generous.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 4608,
+          "bottom": 2560
+        },
+        "walls": [
+          {
+            "id": "divider-north",
+            "rect": {
+              "left": 2560,
+              "top": 0,
+              "right": 2816,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "divider-south",
+            "rect": {
+              "left": 2560,
+              "top": 1536,
+              "right": 2816,
+              "bottom": 2560
+            }
+          }
+        ],
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 12
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 3968,
+            "top": 1152,
+            "right": 4224,
+            "bottom": 1408
+          }
+        },
+        "plates": [],
+        "doors": [],
+        "shutters": [
+          {
+            "id": "pulse-shutter",
+            "rect": {
+              "left": 2560,
+              "top": 1024,
+              "right": 2816,
+              "bottom": 1536
+            },
+            "periodTicks": 240,
+            "openTicks": 150,
+            "phaseOffsetTicks": 45
+          }
+        ],
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        }
+      },
+      "phase-shift": {
+        "id": "phase-shift",
+        "title": "Phase Shift",
+        "hint": "Cross the plate door while your replay holds it open. Use the bay between the two dividers to wait for the shutter.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 4608,
+          "bottom": 2560
+        },
+        "walls": [
+          {
+            "id": "plate-wall-north",
+            "rect": {
+              "left": 1536,
+              "top": 0,
+              "right": 1792,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "plate-wall-south",
+            "rect": {
+              "left": 1536,
+              "top": 1536,
+              "right": 1792,
+              "bottom": 2560
+            }
+          },
+          {
+            "id": "shutter-wall-north",
+            "rect": {
+              "left": 3072,
+              "top": 0,
+              "right": 3328,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "shutter-wall-south",
+            "rect": {
+              "left": 3072,
+              "top": 1536,
+              "right": 3328,
+              "bottom": 2560
+            }
+          }
+        ],
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 14
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 3968,
+            "top": 1152,
+            "right": 4224,
+            "bottom": 1408
+          }
+        },
+        "plates": [
+          {
+            "id": "phase-plate",
+            "rect": {
+              "left": 896,
+              "top": 384,
+              "right": 1152,
+              "bottom": 640
+            },
+            "doorId": "plate-door"
+          }
+        ],
+        "doors": [
+          {
+            "id": "plate-door",
+            "rect": {
+              "left": 1536,
+              "top": 1024,
+              "right": 1792,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          }
+        ],
+        "shutters": [
+          {
+            "id": "phase-shutter",
+            "rect": {
+              "left": 3072,
+              "top": 1024,
+              "right": 3328,
+              "bottom": 1536
+            },
+            "periodTicks": 300,
+            "openTicks": 210,
+            "phaseOffsetTicks": 30
+          }
+        ],
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        }
+      },
+      "final-experiment": {
+        "id": "final-experiment",
+        "title": "Final Experiment",
+        "hint": "Latch the relay, cross the bridge, and hold the far plate before returning by the westbound passage. Rewind and share the bridge with your replay. The shutter guards the exit beyond the plate door.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 4608,
+          "bottom": 2560
+        },
+        "walls": [
+          {
+            "id": "relay-wall-north",
+            "rect": {
+              "left": 1536,
+              "top": 0,
+              "right": 1792,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "relay-wall-south",
+            "rect": {
+              "left": 1536,
+              "top": 1536,
+              "right": 1792,
+              "bottom": 2560
+            }
+          },
+          {
+            "id": "bridge-north",
+            "rect": {
+              "left": 2560,
+              "top": 0,
+              "right": 2816,
+              "bottom": 768
+            }
+          },
+          {
+            "id": "bridge-south-upper",
+            "rect": {
+              "left": 2560,
+              "top": 1792,
+              "right": 2816,
+              "bottom": 1920
+            }
+          },
+          {
+            "id": "bridge-south-lower",
+            "rect": {
+              "left": 2560,
+              "top": 2304,
+              "right": 2816,
+              "bottom": 2560
+            }
+          },
+          {
+            "id": "gate-north",
+            "rect": {
+              "left": 3328,
+              "top": 0,
+              "right": 3584,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "gate-south",
+            "rect": {
+              "left": 3328,
+              "top": 1536,
+              "right": 3584,
+              "bottom": 2560
+            }
+          },
+          {
+            "id": "shutter-north",
+            "rect": {
+              "left": 3840,
+              "top": 0,
+              "right": 4096,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "shutter-south",
+            "rect": {
+              "left": 3840,
+              "top": 1536,
+              "right": 4096,
+              "bottom": 2560
+            }
+          }
+        ],
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 19
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 4224,
+            "top": 1152,
+            "right": 4480,
+            "bottom": 1408
+          }
+        },
+        "plates": [
+          {
+            "id": "far-plate",
+            "rect": {
+              "left": 2944,
+              "top": 384,
+              "right": 3200,
+              "bottom": 640
+            },
+            "doorId": "final-door"
+          }
+        ],
+        "doors": [
+          {
+            "id": "relay-door",
+            "rect": {
+              "left": 1536,
+              "top": 1024,
+              "right": 1792,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          },
+          {
+            "id": "final-door",
+            "rect": {
+              "left": 3328,
+              "top": 1024,
+              "right": 3584,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          }
+        ],
+        "relays": [
+          {
+            "id": "final-relay",
+            "rect": {
+              "left": 896,
+              "top": 384,
+              "right": 1152,
+              "bottom": 640
+            },
+            "doorId": "relay-door"
+          }
+        ],
+        "passages": [
+          {
+            "id": "final-eastbound",
+            "rect": {
+              "left": 896,
+              "top": 896,
+              "right": 1152,
+              "bottom": 1152
+            },
+            "allowedDirection": "east"
+          },
+          {
+            "id": "return-west-only",
+            "rect": {
+              "left": 2560,
+              "top": 1920,
+              "right": 2816,
+              "bottom": 2304
+            },
+            "allowedDirection": "west"
+          }
+        ],
+        "bridges": [
+          {
+            "id": "handoff-span",
+            "rect": {
+              "left": 2560,
+              "top": 768,
+              "right": 2816,
+              "bottom": 1792
+            }
+          }
+        ],
+        "shutters": [
+          {
+            "id": "exit-shutter",
+            "rect": {
+              "left": 3840,
+              "top": 1024,
+              "right": 4096,
+              "bottom": 1536
+            },
+            "periodTicks": 360,
+            "openTicks": 240,
+            "phaseOffsetTicks": 90
+          }
+        ],
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        }
+      },
+      "power-up": {
+        "id": "power-up",
+        "title": "Power Up",
+        "hint": "Pick up the matching cell, install it in the socket, then follow the L-shaped corridor to the exit.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 4608,
+          "bottom": 2560
+        },
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 12
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 3968,
+            "top": 1664,
+            "right": 4224,
+            "bottom": 1920
+          }
+        },
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        },
+        "walls": [
+          {
+            "id": "upper-elbow",
+            "rect": {
+              "left": 768,
+              "top": 768,
+              "right": 2048,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "north-divider",
+            "rect": {
+              "left": 2560,
+              "top": 0,
+              "right": 2816,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "south-divider",
+            "rect": {
+              "left": 2560,
+              "top": 1536,
+              "right": 2816,
+              "bottom": 2560
+            }
+          },
+          {
+            "id": "exit-top",
+            "rect": {
+              "left": 2816,
+              "top": 0,
+              "right": 4608,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "exit-bottom",
+            "rect": {
+              "left": 2816,
+              "top": 1536,
+              "right": 3840,
+              "bottom": 2560
+            }
+          }
+        ],
+        "doors": [
+          {
+            "id": "socket-gate",
+            "rect": {
+              "left": 2560,
+              "top": 1024,
+              "right": 2816,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          }
+        ],
+        "plates": [],
+        "relays": [],
+        "bridges": [],
+        "shutters": [],
+        "cells": [
+          {
+            "id": "amber-cell",
+            "type": "amber",
+            "initialPosition": {
+              "x": 1024,
+              "y": 1280
+            }
+          }
+        ],
+        "sockets": [
+          {
+            "id": "amber-socket",
+            "rect": {
+              "left": 2048,
+              "top": 1152,
+              "right": 2304,
+              "bottom": 1408
+            },
+            "accepts": "amber",
+            "doorId": "socket-gate"
+          }
+        ]
+      },
+      "matching-circuit": {
+        "id": "matching-circuit",
+        "title": "Matching Circuit",
+        "hint": "Collect each labeled cell from its side bay and return to its matching socket. Both gates must open.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 4608,
+          "bottom": 2560
+        },
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 12
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 3968,
+            "top": 1152,
+            "right": 4224,
+            "bottom": 1408
+          }
+        },
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        },
+        "walls": [
+          {
+            "id": "upper-bay-divider",
+            "rect": {
+              "left": 2560,
+              "top": 0,
+              "right": 2816,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "upper-bay-divider-south",
+            "rect": {
+              "left": 2560,
+              "top": 1536,
+              "right": 2816,
+              "bottom": 2560
+            }
+          },
+          {
+            "id": "lower-bay-divider",
+            "rect": {
+              "left": 3328,
+              "top": 0,
+              "right": 3584,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "lower-bay-divider-south",
+            "rect": {
+              "left": 3328,
+              "top": 1536,
+              "right": 3584,
+              "bottom": 2560
+            }
+          },
+          {
+            "id": "exit-north",
+            "rect": {
+              "left": 4352,
+              "top": 0,
+              "right": 4608,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "exit-south",
+            "rect": {
+              "left": 4352,
+              "top": 1536,
+              "right": 4608,
+              "bottom": 2560
+            }
+          }
+        ],
+        "doors": [
+          {
+            "id": "amber-gate",
+            "rect": {
+              "left": 2560,
+              "top": 1024,
+              "right": 2816,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          },
+          {
+            "id": "blue-gate",
+            "rect": {
+              "left": 3328,
+              "top": 1024,
+              "right": 3584,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          }
+        ],
+        "plates": [],
+        "relays": [],
+        "bridges": [],
+        "shutters": [],
+        "cells": [
+          {
+            "id": "amber-cell",
+            "type": "amber",
+            "initialPosition": {
+              "x": 768,
+              "y": 512
+            }
+          },
+          {
+            "id": "blue-cell",
+            "type": "blue",
+            "initialPosition": {
+              "x": 768,
+              "y": 2048
+            }
+          }
+        ],
+        "sockets": [
+          {
+            "id": "amber-socket",
+            "rect": {
+              "left": 1920,
+              "top": 640,
+              "right": 2176,
+              "bottom": 896
+            },
+            "accepts": "amber",
+            "doorId": "amber-gate"
+          },
+          {
+            "id": "blue-socket",
+            "rect": {
+              "left": 1920,
+              "top": 1664,
+              "right": 2176,
+              "bottom": 1920
+            },
+            "accepts": "blue",
+            "doorId": "blue-gate"
+          }
+        ]
+      },
+      "handoff": {
+        "id": "handoff",
+        "title": "Handoff",
+        "hint": "Record the courier dropping the cell at the exchange, then return by the westbound lower passage and rewind. Take the lower approach to collect it; the replay holds the far gate.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 5120,
+          "bottom": 3072
+        },
+        "entry": {
+          "x": 512,
+          "y": 768
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 2176,
+            "right": 640,
+            "bottom": 2432
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2304
+          },
+          "rewindSeconds": 12
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 4480,
+            "top": 896,
+            "right": 4736,
+            "bottom": 1152
+          }
+        },
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        },
+        "walls": [
+          {
+            "id": "divider-top",
+            "rect": {
+              "left": 1024,
+              "top": 0,
+              "right": 1280,
+              "bottom": 640
+            }
+          },
+          {
+            "id": "divider-upper-mid",
+            "rect": {
+              "left": 1024,
+              "top": 896,
+              "right": 1280,
+              "bottom": 1408
+            }
+          },
+          {
+            "id": "divider-lower-mid",
+            "rect": {
+              "left": 1024,
+              "top": 1664,
+              "right": 1280,
+              "bottom": 2176
+            }
+          },
+          {
+            "id": "divider-bottom",
+            "rect": {
+              "left": 1024,
+              "top": 2432,
+              "right": 1280,
+              "bottom": 3072
+            }
+          },
+          {
+            "id": "plate-divider-top",
+            "rect": {
+              "left": 3328,
+              "top": 0,
+              "right": 3584,
+              "bottom": 896
+            }
+          },
+          {
+            "id": "plate-divider-bottom",
+            "rect": {
+              "left": 3328,
+              "top": 1152,
+              "right": 3584,
+              "bottom": 3072
+            }
+          },
+          {
+            "id": "socket-divider-top",
+            "rect": {
+              "left": 4096,
+              "top": 0,
+              "right": 4352,
+              "bottom": 896
+            }
+          },
+          {
+            "id": "socket-divider-bottom",
+            "rect": {
+              "left": 4096,
+              "top": 1152,
+              "right": 4352,
+              "bottom": 3072
+            }
+          }
+        ],
+        "doors": [
+          {
+            "id": "plate-gate",
+            "rect": {
+              "left": 3328,
+              "top": 896,
+              "right": 3584,
+              "bottom": 1152
+            },
+            "initialOpen": false
+          },
+          {
+            "id": "socket-gate",
+            "rect": {
+              "left": 4096,
+              "top": 896,
+              "right": 4352,
+              "bottom": 1152
+            },
+            "initialOpen": false
+          }
+        ],
+        "plates": [
+          {
+            "id": "distant-plate",
+            "rect": {
+              "left": 1920,
+              "top": 1920,
+              "right": 2176,
+              "bottom": 2176
+            },
+            "doorId": "plate-gate"
+          }
+        ],
+        "cells": [
+          {
+            "id": "exchange-cell",
+            "type": "amber",
+            "initialPosition": {
+              "x": 1472,
+              "y": 768
+            }
+          }
+        ],
+        "sockets": [
+          {
+            "id": "amber-socket",
+            "rect": {
+              "left": 3712,
+              "top": 896,
+              "right": 3968,
+              "bottom": 1152
+            },
+            "accepts": "amber",
+            "doorId": "socket-gate"
+          }
+        ],
+        "passages": [
+          {
+            "id": "upper-eastbound",
+            "rect": {
+              "left": 1024,
+              "top": 640,
+              "right": 1280,
+              "bottom": 896
+            },
+            "allowedDirection": "east"
+          },
+          {
+            "id": "middle-eastbound",
+            "rect": {
+              "left": 1024,
+              "top": 1408,
+              "right": 1280,
+              "bottom": 1664
+            },
+            "allowedDirection": "east"
+          },
+          {
+            "id": "lower-westbound",
+            "rect": {
+              "left": 1024,
+              "top": 2176,
+              "right": 1280,
+              "bottom": 2432
+            },
+            "allowedDirection": "west"
+          }
+        ],
+        "relays": [],
+        "bridges": [],
+        "shutters": []
+      },
+      "return-service": {
+        "id": "return-service",
+        "title": "Return Service",
+        "hint": "Carry the cell east through the upper lane and install it. Hold the far plate for a few seconds, return west below, then rewind and take the middle shortcut.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 5120,
+          "bottom": 3072
+        },
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 14
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 4480,
+            "top": 1152,
+            "right": 4736,
+            "bottom": 1408
+          }
+        },
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        },
+        "walls": [
+          {
+            "id": "service-top",
+            "rect": {
+              "left": 1280,
+              "top": 0,
+              "right": 1536,
+              "bottom": 384
+            }
+          },
+          {
+            "id": "service-upper-middle",
+            "rect": {
+              "left": 1280,
+              "top": 640,
+              "right": 1536,
+              "bottom": 1152
+            }
+          },
+          {
+            "id": "service-lower-middle",
+            "rect": {
+              "left": 1280,
+              "top": 1408,
+              "right": 1536,
+              "bottom": 1920
+            }
+          },
+          {
+            "id": "service-bottom",
+            "rect": {
+              "left": 1280,
+              "top": 2176,
+              "right": 1536,
+              "bottom": 3072
+            }
+          },
+          {
+            "id": "socket-wall-north",
+            "rect": {
+              "left": 3072,
+              "top": 0,
+              "right": 3328,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "socket-wall-south",
+            "rect": {
+              "left": 3072,
+              "top": 1536,
+              "right": 3328,
+              "bottom": 3072
+            }
+          },
+          {
+            "id": "plate-wall-north",
+            "rect": {
+              "left": 4352,
+              "top": 0,
+              "right": 4608,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "plate-wall-south",
+            "rect": {
+              "left": 4352,
+              "top": 1536,
+              "right": 4608,
+              "bottom": 3072
+            }
+          }
+        ],
+        "doors": [
+          {
+            "id": "socket-gate",
+            "rect": {
+              "left": 3072,
+              "top": 1024,
+              "right": 3328,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          },
+          {
+            "id": "pressure-gate",
+            "rect": {
+              "left": 4352,
+              "top": 1024,
+              "right": 4608,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          }
+        ],
+        "plates": [
+          {
+            "id": "return-plate",
+            "rect": {
+              "left": 3712,
+              "top": 1920,
+              "right": 3968,
+              "bottom": 2176
+            },
+            "doorId": "pressure-gate"
+          }
+        ],
+        "cells": [
+          {
+            "id": "service-cell",
+            "type": "amber",
+            "initialPosition": {
+              "x": 768,
+              "y": 512
+            }
+          }
+        ],
+        "sockets": [
+          {
+            "id": "service-socket",
+            "rect": {
+              "left": 2176,
+              "top": 896,
+              "right": 2432,
+              "bottom": 1152
+            },
+            "accepts": "amber",
+            "doorId": "socket-gate"
+          }
+        ],
+        "passages": [
+          {
+            "id": "eastbound-service",
+            "rect": {
+              "left": 1280,
+              "top": 384,
+              "right": 1536,
+              "bottom": 640
+            },
+            "allowedDirection": "east"
+          },
+          {
+            "id": "eastbound-shortcut",
+            "rect": {
+              "left": 1280,
+              "top": 1152,
+              "right": 1536,
+              "bottom": 1408
+            },
+            "allowedDirection": "east"
+          },
+          {
+            "id": "westbound-return",
+            "rect": {
+              "left": 1280,
+              "top": 1920,
+              "right": 1536,
+              "bottom": 2176
+            },
+            "allowedDirection": "west"
+          }
+        ],
+        "relays": [],
+        "bridges": [],
+        "shutters": []
+      },
+      "power-and-pressure": {
+        "id": "power-and-pressure",
+        "title": "Power and Pressure",
+        "hint": "Install the cell to open the first gate. Then take the south loop and leave your replay on the plate before crossing the north gate.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 5120,
+          "bottom": 3072
+        },
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 14
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 4480,
+            "top": 1152,
+            "right": 4736,
+            "bottom": 1408
+          }
+        },
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        },
+        "walls": [
+          {
+            "id": "divider-north",
+            "rect": {
+              "left": 2560,
+              "top": 0,
+              "right": 2816,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "divider-south",
+            "rect": {
+              "left": 2560,
+              "top": 1536,
+              "right": 2816,
+              "bottom": 3072
+            }
+          },
+          {
+            "id": "north-branch-south",
+            "rect": {
+              "left": 3072,
+              "top": 768,
+              "right": 3328,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "north-branch-north",
+            "rect": {
+              "left": 3072,
+              "top": 0,
+              "right": 3328,
+              "bottom": 256
+            }
+          },
+          {
+            "id": "pressure-wall-north",
+            "rect": {
+              "left": 4096,
+              "top": 0,
+              "right": 4352,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "pressure-wall-south",
+            "rect": {
+              "left": 4096,
+              "top": 1536,
+              "right": 4352,
+              "bottom": 3072
+            }
+          },
+          {
+            "id": "exit-north",
+            "rect": {
+              "left": 4608,
+              "top": 0,
+              "right": 4864,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "exit-south",
+            "rect": {
+              "left": 4608,
+              "top": 1536,
+              "right": 4864,
+              "bottom": 3072
+            }
+          }
+        ],
+        "doors": [
+          {
+            "id": "socket-gate",
+            "rect": {
+              "left": 2560,
+              "top": 1024,
+              "right": 2816,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          },
+          {
+            "id": "plate-gate",
+            "rect": {
+              "left": 4096,
+              "top": 1024,
+              "right": 4352,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          }
+        ],
+        "plates": [
+          {
+            "id": "south-plate",
+            "rect": {
+              "left": 3456,
+              "top": 2176,
+              "right": 3712,
+              "bottom": 2432
+            },
+            "doorId": "plate-gate"
+          }
+        ],
+        "cells": [
+          {
+            "id": "hub-cell",
+            "type": "amber",
+            "initialPosition": {
+              "x": 1024,
+              "y": 1280
+            }
+          }
+        ],
+        "sockets": [
+          {
+            "id": "hub-socket",
+            "rect": {
+              "left": 1920,
+              "top": 1152,
+              "right": 2176,
+              "bottom": 1408
+            },
+            "accepts": "amber",
+            "doorId": "socket-gate"
+          }
+        ],
+        "relays": [],
+        "bridges": [],
+        "shutters": []
+      },
+      "timed-delivery": {
+        "id": "timed-delivery",
+        "title": "Timed Delivery",
+        "hint": "Carry the cell through the shutter and install it. Take the lower westbound passage back to the exit in the north of the hub.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 4096,
+          "bottom": 3072
+        },
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 12
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 1152,
+            "top": 192,
+            "right": 1408,
+            "bottom": 448
+          }
+        },
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        },
+        "walls": [
+          {
+            "id": "shutter-north",
+            "rect": {
+              "left": 2304,
+              "top": 0,
+              "right": 2560,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "shutter-middle",
+            "rect": {
+              "left": 2304,
+              "top": 1536,
+              "right": 2560,
+              "bottom": 2176
+            }
+          },
+          {
+            "id": "return-south",
+            "rect": {
+              "left": 2304,
+              "top": 2432,
+              "right": 2560,
+              "bottom": 3072
+            }
+          },
+          {
+            "id": "exit-left",
+            "rect": {
+              "left": 0,
+              "top": 512,
+              "right": 1024,
+              "bottom": 768
+            }
+          },
+          {
+            "id": "exit-right",
+            "rect": {
+              "left": 1536,
+              "top": 512,
+              "right": 2304,
+              "bottom": 768
+            }
+          }
+        ],
+        "doors": [
+          {
+            "id": "socket-gate",
+            "rect": {
+              "left": 1024,
+              "top": 512,
+              "right": 1536,
+              "bottom": 768
+            },
+            "initialOpen": false
+          }
+        ],
+        "plates": [],
+        "cells": [
+          {
+            "id": "timed-cell",
+            "type": "amber",
+            "initialPosition": {
+              "x": 1024,
+              "y": 1280
+            }
+          }
+        ],
+        "sockets": [
+          {
+            "id": "timed-socket",
+            "rect": {
+              "left": 2944,
+              "top": 1152,
+              "right": 3200,
+              "bottom": 1408
+            },
+            "accepts": "amber",
+            "doorId": "socket-gate"
+          }
+        ],
+        "shutters": [
+          {
+            "id": "periodic-shutter",
+            "rect": {
+              "left": 2304,
+              "top": 1024,
+              "right": 2560,
+              "bottom": 1536
+            },
+            "periodTicks": 480,
+            "openTicks": 240,
+            "phaseOffsetTicks": 120
+          }
+        ],
+        "passages": [
+          {
+            "id": "one-way-return",
+            "rect": {
+              "left": 2304,
+              "top": 2176,
+              "right": 2560,
+              "bottom": 2432
+            },
+            "allowedDirection": "west"
+          }
+        ]
+      },
+      "bridge-relay": {
+        "id": "bridge-relay",
+        "title": "Bridge Relay",
+        "hint": "Deliver the cell across the bridge and hold the far plate. Take the westbound return and rewind. Wait on the other bridge lane until your replay reaches the span.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 5120,
+          "bottom": 3072
+        },
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 1920,
+            "right": 640,
+            "bottom": 2176
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2048
+          },
+          "rewindSeconds": 22
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 4480,
+            "top": 1152,
+            "right": 4736,
+            "bottom": 1408
+          }
+        },
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        },
+        "walls": [
+          {
+            "id": "bridge-north",
+            "rect": {
+              "left": 2304,
+              "top": 0,
+              "right": 2560,
+              "bottom": 768
+            }
+          },
+          {
+            "id": "bridge-south",
+            "rect": {
+              "left": 2304,
+              "top": 1792,
+              "right": 2560,
+              "bottom": 2048
+            }
+          },
+          {
+            "id": "bridge-bottom",
+            "rect": {
+              "left": 2304,
+              "top": 2304,
+              "right": 2560,
+              "bottom": 3072
+            }
+          },
+          {
+            "id": "socket-divider-north",
+            "rect": {
+              "left": 3072,
+              "top": 0,
+              "right": 3328,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "socket-divider-south",
+            "rect": {
+              "left": 3072,
+              "top": 1536,
+              "right": 3328,
+              "bottom": 3072
+            }
+          },
+          {
+            "id": "plate-divider-north",
+            "rect": {
+              "left": 4096,
+              "top": 0,
+              "right": 4352,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "plate-divider-south",
+            "rect": {
+              "left": 4096,
+              "top": 1536,
+              "right": 4352,
+              "bottom": 3072
+            }
+          }
+        ],
+        "doors": [
+          {
+            "id": "socket-gate",
+            "rect": {
+              "left": 3072,
+              "top": 1024,
+              "right": 3328,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          },
+          {
+            "id": "plate-gate",
+            "rect": {
+              "left": 4096,
+              "top": 1024,
+              "right": 4352,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          }
+        ],
+        "plates": [
+          {
+            "id": "far-plate",
+            "rect": {
+              "left": 3456,
+              "top": 384,
+              "right": 3712,
+              "bottom": 640
+            },
+            "doorId": "plate-gate"
+          }
+        ],
+        "cells": [
+          {
+            "id": "bridge-cell",
+            "type": "amber",
+            "initialPosition": {
+              "x": 1024,
+              "y": 1280
+            }
+          }
+        ],
+        "sockets": [
+          {
+            "id": "far-socket",
+            "rect": {
+              "left": 2688,
+              "top": 1920,
+              "right": 2944,
+              "bottom": 2176
+            },
+            "accepts": "amber",
+            "doorId": "socket-gate"
+          }
+        ],
+        "bridges": [
+          {
+            "id": "shared-bridge",
+            "rect": {
+              "left": 2304,
+              "top": 768,
+              "right": 2560,
+              "bottom": 1792
+            }
+          }
+        ],
+        "passages": [
+          {
+            "id": "westbound-return",
+            "rect": {
+              "left": 2304,
+              "top": 2048,
+              "right": 2560,
+              "bottom": 2304
+            },
+            "allowedDirection": "west"
+          }
+        ],
+        "relays": [],
+        "shutters": []
+      },
+      "two-deliveries": {
+        "id": "two-deliveries",
+        "title": "Two Deliveries",
+        "hint": "Use two rewinds: one courier for each matching delivery and remote plate. Then take the central live route through all four held gates.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 5632,
+          "bottom": 3584
+        },
+        "entry": {
+          "x": 512,
+          "y": 1792
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 2432,
+            "right": 640,
+            "bottom": 2688
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2560
+          },
+          "rewindSeconds": 20
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 4992,
+            "top": 1664,
+            "right": 5248,
+            "bottom": 1920
+          }
+        },
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        },
+        "walls": [
+          {
+            "id": "upper-lane-south",
+            "rect": {
+              "left": 1024,
+              "top": 1280,
+              "right": 2816,
+              "bottom": 1536
+            }
+          },
+          {
+            "id": "lower-lane-north",
+            "rect": {
+              "left": 1024,
+              "top": 2048,
+              "right": 2816,
+              "bottom": 2304
+            }
+          },
+          {
+            "id": "upper-socket-north",
+            "rect": {
+              "left": 3584,
+              "top": 0,
+              "right": 3840,
+              "bottom": 1536
+            }
+          },
+          {
+            "id": "upper-socket-south",
+            "rect": {
+              "left": 3584,
+              "top": 2048,
+              "right": 3840,
+              "bottom": 3584
+            }
+          },
+          {
+            "id": "lower-socket-north",
+            "rect": {
+              "left": 4096,
+              "top": 0,
+              "right": 4352,
+              "bottom": 1536
+            }
+          },
+          {
+            "id": "lower-socket-south",
+            "rect": {
+              "left": 4096,
+              "top": 2048,
+              "right": 4352,
+              "bottom": 3584
+            }
+          },
+          {
+            "id": "split-north",
+            "rect": {
+              "left": 4608,
+              "top": 0,
+              "right": 4864,
+              "bottom": 1696
+            }
+          },
+          {
+            "id": "split-middle",
+            "rect": {
+              "left": 4608,
+              "top": 1888,
+              "right": 4864,
+              "bottom": 3584
+            }
+          }
+        ],
+        "doors": [
+          {
+            "id": "north-socket-gate",
+            "rect": {
+              "left": 3584,
+              "top": 1536,
+              "right": 3840,
+              "bottom": 2048
+            },
+            "initialOpen": false
+          },
+          {
+            "id": "south-socket-gate",
+            "rect": {
+              "left": 4096,
+              "top": 1536,
+              "right": 4352,
+              "bottom": 2048
+            },
+            "initialOpen": false
+          },
+          {
+            "id": "split-north-gate",
+            "rect": {
+              "left": 4608,
+              "top": 1696,
+              "right": 4864,
+              "bottom": 1792
+            },
+            "initialOpen": false
+          },
+          {
+            "id": "split-south-gate",
+            "rect": {
+              "left": 4608,
+              "top": 1792,
+              "right": 4864,
+              "bottom": 1888
+            },
+            "initialOpen": false
+          }
+        ],
+        "plates": [
+          {
+            "id": "north-plate",
+            "rect": {
+              "left": 2688,
+              "top": 384,
+              "right": 2944,
+              "bottom": 640
+            },
+            "doorId": "split-north-gate"
+          },
+          {
+            "id": "south-plate",
+            "rect": {
+              "left": 2688,
+              "top": 2944,
+              "right": 2944,
+              "bottom": 3200
+            },
+            "doorId": "split-south-gate"
+          }
+        ],
+        "cells": [
+          {
+            "id": "north-cell",
+            "type": "amber",
+            "initialPosition": {
+              "x": 768,
+              "y": 512
+            }
+          },
+          {
+            "id": "south-cell",
+            "type": "blue",
+            "initialPosition": {
+              "x": 768,
+              "y": 3072
+            }
+          }
+        ],
+        "sockets": [
+          {
+            "id": "north-socket",
+            "rect": {
+              "left": 2944,
+              "top": 1152,
+              "right": 3200,
+              "bottom": 1408
+            },
+            "accepts": "amber",
+            "doorId": "north-socket-gate"
+          },
+          {
+            "id": "south-socket",
+            "rect": {
+              "left": 2944,
+              "top": 2176,
+              "right": 3200,
+              "bottom": 2432
+            },
+            "accepts": "blue",
+            "doorId": "south-socket-gate"
+          }
+        ],
+        "relays": [],
+        "bridges": [],
+        "shutters": []
+      },
+      "keep-the-route-clear": {
+        "id": "keep-the-route-clear",
+        "title": "Keep the Route Clear",
+        "hint": "Record a delivery and plate hold through the north lane. After rewinding, trigger the relay from the south and let your courier clear the junction before heading north.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 5120,
+          "bottom": 3072
+        },
+        "entry": {
+          "x": 512,
+          "y": 1280
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 2176,
+            "right": 640,
+            "bottom": 2432
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2304
+          },
+          "rewindSeconds": 16
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 4480,
+            "top": 1152,
+            "right": 4736,
+            "bottom": 1408
+          }
+        },
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        },
+        "walls": [
+          {
+            "id": "lane-baffle",
+            "rect": {
+              "left": 1792,
+              "top": 1408,
+              "right": 2176,
+              "bottom": 1664
+            }
+          },
+          {
+            "id": "junction-north",
+            "rect": {
+              "left": 1536,
+              "top": 0,
+              "right": 1792,
+              "bottom": 640
+            }
+          },
+          {
+            "id": "junction-south-upper",
+            "rect": {
+              "left": 1536,
+              "top": 896,
+              "right": 1792,
+              "bottom": 2176
+            }
+          },
+          {
+            "id": "junction-south-lower",
+            "rect": {
+              "left": 1536,
+              "top": 2432,
+              "right": 1792,
+              "bottom": 3072
+            }
+          },
+          {
+            "id": "socket-wall-north",
+            "rect": {
+              "left": 2560,
+              "top": 0,
+              "right": 2816,
+              "bottom": 512
+            }
+          },
+          {
+            "id": "socket-wall-south",
+            "rect": {
+              "left": 2560,
+              "top": 1024,
+              "right": 2816,
+              "bottom": 3072
+            }
+          },
+          {
+            "id": "plate-wall-north",
+            "rect": {
+              "left": 3328,
+              "top": 0,
+              "right": 3584,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "plate-wall-south",
+            "rect": {
+              "left": 3328,
+              "top": 1536,
+              "right": 3584,
+              "bottom": 3072
+            }
+          },
+          {
+            "id": "exit-north",
+            "rect": {
+              "left": 4096,
+              "top": 0,
+              "right": 4352,
+              "bottom": 1024
+            }
+          },
+          {
+            "id": "exit-south",
+            "rect": {
+              "left": 4096,
+              "top": 1536,
+              "right": 4352,
+              "bottom": 3072
+            }
+          }
+        ],
+        "doors": [
+          {
+            "id": "socket-gate",
+            "rect": {
+              "left": 2560,
+              "top": 512,
+              "right": 2816,
+              "bottom": 1024
+            },
+            "initialOpen": false
+          },
+          {
+            "id": "plate-gate",
+            "rect": {
+              "left": 3328,
+              "top": 1024,
+              "right": 3584,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          },
+          {
+            "id": "relay-gate",
+            "rect": {
+              "left": 4096,
+              "top": 1024,
+              "right": 4352,
+              "bottom": 1536
+            },
+            "initialOpen": false
+          }
+        ],
+        "plates": [
+          {
+            "id": "north-plate",
+            "rect": {
+              "left": 2880,
+              "top": 384,
+              "right": 3136,
+              "bottom": 640
+            },
+            "doorId": "plate-gate"
+          }
+        ],
+        "cells": [
+          {
+            "id": "route-cell",
+            "type": "amber",
+            "initialPosition": {
+              "x": 768,
+              "y": 512
+            }
+          }
+        ],
+        "sockets": [
+          {
+            "id": "route-socket",
+            "rect": {
+              "left": 1920,
+              "top": 640,
+              "right": 2176,
+              "bottom": 896
+            },
+            "accepts": "amber",
+            "doorId": "socket-gate"
+          }
+        ],
+        "relays": [
+          {
+            "id": "south-relay",
+            "rect": {
+              "left": 1920,
+              "top": 2176,
+              "right": 2176,
+              "bottom": 2432
+            },
+            "doorId": "relay-gate"
+          }
+        ],
+        "passages": [
+          {
+            "id": "live-eastbound",
+            "rect": {
+              "left": 1536,
+              "top": 2176,
+              "right": 1792,
+              "bottom": 2432
+            },
+            "allowedDirection": "east"
+          }
+        ],
+        "bridges": [],
+        "shutters": []
+      },
+      "last-light": {
+        "id": "last-light",
+        "title": "Last Light",
+        "hint": "Record the drop and remote plate hold, then rewind. Collect the cell, cross the plate gate, install it, and wait in the bay for the shutter's next opening.",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 5632,
+          "bottom": 3072
+        },
+        "entry": {
+          "x": 512,
+          "y": 768
+        },
+        "machine": {
+          "id": "machine",
+          "rect": {
+            "left": 384,
+            "top": 2176,
+            "right": 640,
+            "bottom": 2432
+          },
+          "activationCenter": {
+            "x": 512,
+            "y": 2304
+          },
+          "rewindSeconds": 18
+        },
+        "exit": {
+          "id": "exit",
+          "rect": {
+            "left": 4992,
+            "top": 896,
+            "right": 5248,
+            "bottom": 1152
+          }
+        },
+        "movement": {
+          "speed": 12,
+          "halfWidth": 64,
+          "halfHeight": 64,
+          "pairInset": 16
+        },
+        "walls": [
+          {
+            "id": "courier-divider-top",
+            "rect": {
+              "left": 1024,
+              "top": 0,
+              "right": 1280,
+              "bottom": 640
+            }
+          },
+          {
+            "id": "courier-divider-upper",
+            "rect": {
+              "left": 1024,
+              "top": 896,
+              "right": 1280,
+              "bottom": 1408
+            }
+          },
+          {
+            "id": "courier-divider-lower",
+            "rect": {
+              "left": 1024,
+              "top": 1664,
+              "right": 1280,
+              "bottom": 2176
+            }
+          },
+          {
+            "id": "courier-divider-bottom",
+            "rect": {
+              "left": 1024,
+              "top": 2432,
+              "right": 1280,
+              "bottom": 3072
+            }
+          },
+          {
+            "id": "pressure-divider-top",
+            "rect": {
+              "left": 3072,
+              "top": 0,
+              "right": 3328,
+              "bottom": 896
+            }
+          },
+          {
+            "id": "pressure-divider-bottom",
+            "rect": {
+              "left": 3072,
+              "top": 1152,
+              "right": 3328,
+              "bottom": 3072
+            }
+          },
+          {
+            "id": "socket-divider-top",
+            "rect": {
+              "left": 3840,
+              "top": 0,
+              "right": 4096,
+              "bottom": 896
+            }
+          },
+          {
+            "id": "socket-divider-bottom",
+            "rect": {
+              "left": 3840,
+              "top": 1152,
+              "right": 4096,
+              "bottom": 3072
+            }
+          },
+          {
+            "id": "shutter-divider-top",
+            "rect": {
+              "left": 4352,
+              "top": 0,
+              "right": 4608,
+              "bottom": 896
+            }
+          },
+          {
+            "id": "shutter-divider-bottom",
+            "rect": {
+              "left": 4352,
+              "top": 1152,
+              "right": 4608,
+              "bottom": 3072
+            }
+          }
+        ],
+        "doors": [
+          {
+            "id": "plate-gate",
+            "rect": {
+              "left": 3072,
+              "top": 896,
+              "right": 3328,
+              "bottom": 1152
+            },
+            "initialOpen": false
+          },
+          {
+            "id": "socket-gate",
+            "rect": {
+              "left": 3840,
+              "top": 896,
+              "right": 4096,
+              "bottom": 1152
+            },
+            "initialOpen": false
+          }
+        ],
+        "plates": [
+          {
+            "id": "remote-plate",
+            "rect": {
+              "left": 1920,
+              "top": 1920,
+              "right": 2176,
+              "bottom": 2176
+            },
+            "doorId": "plate-gate"
+          }
+        ],
+        "cells": [
+          {
+            "id": "last-cell",
+            "type": "amber",
+            "initialPosition": {
+              "x": 1472,
+              "y": 768
+            }
+          }
+        ],
+        "sockets": [
+          {
+            "id": "last-socket",
+            "rect": {
+              "left": 3456,
+              "top": 896,
+              "right": 3712,
+              "bottom": 1152
+            },
+            "accepts": "amber",
+            "doorId": "socket-gate"
+          }
+        ],
+        "shutters": [
+          {
+            "id": "last-shutter",
+            "rect": {
+              "left": 4352,
+              "top": 896,
+              "right": 4608,
+              "bottom": 1152
+            },
+            "periodTicks": 360,
+            "openTicks": 240,
+            "phaseOffsetTicks": 90
+          }
+        ],
+        "passages": [
+          {
+            "id": "courier-eastbound",
+            "rect": {
+              "left": 1024,
+              "top": 640,
+              "right": 1280,
+              "bottom": 896
+            },
+            "allowedDirection": "east"
+          },
+          {
+            "id": "courier-eastbound-lower",
+            "rect": {
+              "left": 1024,
+              "top": 1408,
+              "right": 1280,
+              "bottom": 1664
+            },
+            "allowedDirection": "east"
+          },
+          {
+            "id": "courier-westbound",
+            "rect": {
+              "left": 1024,
+              "top": 2176,
+              "right": 1280,
+              "bottom": 2432
+            },
+            "allowedDirection": "west"
+          }
+        ],
+        "relays": [],
+        "bridges": []
+      }
+    }
+  },
+  "fixturePacks": {
+    "entryOnPlate": {
+      "order": [
+        "crossing"
+      ],
+      "rooms": {
+        "crossing": {
+          "id": "crossing",
+          "title": "The Crossing",
+          "hint": "Hold the plate for a few seconds, then return to the machine and rewind. Go right past the plate's column, then up to line up with the door. If the door is closed, wait for your replay.",
+          "bounds": {
+            "left": 0,
+            "top": 0,
+            "right": 4608,
+            "bottom": 2560
+          },
+          "walls": [
+            {
+              "id": "divider-north",
+              "rect": {
+                "left": 2560,
+                "top": 0,
+                "right": 2816,
+                "bottom": 1024
+              }
+            },
+            {
+              "id": "divider-south",
+              "rect": {
+                "left": 2560,
+                "top": 1536,
+                "right": 2816,
+                "bottom": 2560
+              }
+            }
+          ],
+          "entry": {
+            "x": 1024,
+            "y": 512
+          },
+          "machine": {
+            "id": "machine",
+            "rect": {
+              "left": 384,
+              "top": 1920,
+              "right": 640,
+              "bottom": 2176
+            },
+            "activationCenter": {
+              "x": 512,
+              "y": 2048
+            },
+            "rewindSeconds": 11
+          },
+          "exit": {
+            "id": "exit",
+            "rect": {
+              "left": 3968,
+              "top": 1152,
+              "right": 4224,
+              "bottom": 1408
+            }
+          },
+          "plates": [
+            {
+              "id": "plate-upper",
+              "rect": {
+                "left": 896,
+                "top": 384,
+                "right": 1152,
+                "bottom": 640
+              },
+              "doorId": "door-upper"
+            }
+          ],
+          "doors": [
+            {
+              "id": "door-upper",
+              "rect": {
+                "left": 2560,
+                "top": 1024,
+                "right": 2816,
+                "bottom": 1536
+              },
+              "initialOpen": false
+            }
+          ],
+          "movement": {
+            "speed": 8,
+            "halfWidth": 64,
+            "halfHeight": 64,
+            "pairInset": 16
+          }
+        }
+      }
+    },
+    "earlyReplay": {
+      "order": [
+        "crossing"
+      ],
+      "rooms": {
+        "crossing": {
+          "id": "crossing",
+          "title": "The Crossing",
+          "hint": "Hold the plate for a few seconds, then return to the machine and rewind. Go right past the plate's column, then up to line up with the door. If the door is closed, wait for your replay.",
+          "bounds": {
+            "left": 0,
+            "top": 0,
+            "right": 4608,
+            "bottom": 2560
+          },
+          "walls": [
+            {
+              "id": "divider-north",
+              "rect": {
+                "left": 2560,
+                "top": 0,
+                "right": 2816,
+                "bottom": 1024
+              }
+            },
+            {
+              "id": "divider-south",
+              "rect": {
+                "left": 2560,
+                "top": 1536,
+                "right": 2816,
+                "bottom": 2560
+              }
+            }
+          ],
+          "entry": {
+            "x": 512,
+            "y": 1280
+          },
+          "machine": {
+            "id": "machine",
+            "rect": {
+              "left": 384,
+              "top": 1920,
+              "right": 640,
+              "bottom": 2176
+            },
+            "activationCenter": {
+              "x": 512,
+              "y": 2048
+            },
+            "rewindSeconds": 10
+          },
+          "exit": {
+            "id": "exit",
+            "rect": {
+              "left": 3968,
+              "top": 1152,
+              "right": 4224,
+              "bottom": 1408
+            }
+          },
+          "plates": [
+            {
+              "id": "plate-upper",
+              "rect": {
+                "left": 896,
+                "top": 384,
+                "right": 1152,
+                "bottom": 640
+              },
+              "doorId": "door-upper"
+            }
+          ],
+          "doors": [
+            {
+              "id": "door-upper",
+              "rect": {
+                "left": 2560,
+                "top": 1024,
+                "right": 2816,
+                "bottom": 1536
+              },
+              "initialOpen": false
+            }
+          ],
+          "movement": {
+            "speed": 8,
+            "halfWidth": 64,
+            "halfHeight": 64,
+            "pairInset": 16
+          }
+        }
+      }
+    },
+    "closedDoorReplay": {
+      "order": [
+        "crossing"
+      ],
+      "rooms": {
+        "crossing": {
+          "id": "crossing",
+          "title": "The Crossing",
+          "hint": "Hold the plate for a few seconds, then return to the machine and rewind. Go right past the plate's column, then up to line up with the door. If the door is closed, wait for your replay.",
+          "bounds": {
+            "left": 0,
+            "top": 0,
+            "right": 4608,
+            "bottom": 2560
+          },
+          "walls": [
+            {
+              "id": "divider-north",
+              "rect": {
+                "left": 2560,
+                "top": 0,
+                "right": 2816,
+                "bottom": 1024
+              }
+            },
+            {
+              "id": "divider-south",
+              "rect": {
+                "left": 2560,
+                "top": 1536,
+                "right": 2816,
+                "bottom": 2560
+              }
+            }
+          ],
+          "entry": {
+            "x": 512,
+            "y": 1280
+          },
+          "machine": {
+            "id": "machine",
+            "rect": {
+              "left": 384,
+              "top": 1920,
+              "right": 640,
+              "bottom": 2176
+            },
+            "activationCenter": {
+              "x": 512,
+              "y": 2048
+            },
+            "rewindSeconds": 11
+          },
+          "exit": {
+            "id": "exit",
+            "rect": {
+              "left": 3968,
+              "top": 1152,
+              "right": 4224,
+              "bottom": 1408
+            }
+          },
+          "plates": [
+            {
+              "id": "plate-upper",
+              "rect": {
+                "left": 896,
+                "top": 384,
+                "right": 1152,
+                "bottom": 640
+              },
+              "doorId": "door-upper"
+            }
+          ],
+          "doors": [
+            {
+              "id": "door-upper",
+              "rect": {
+                "left": 2560,
+                "top": 1024,
+                "right": 2816,
+                "bottom": 1536
+              },
+              "initialOpen": false
+            }
+          ],
+          "movement": {
+            "speed": 8,
+            "halfWidth": 64,
+            "halfHeight": 64,
+            "pairInset": 16
+          }
+        }
+      }
+    }
+  },
+  "CAMPAIGN_SPEED": 12
+}

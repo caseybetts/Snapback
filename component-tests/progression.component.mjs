@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadLevelPack } from "../dist/js/levels.js";
+import { loadLevelPack } from "../scripts/baseline-fixtures.mjs";
 import { buildScene } from "../dist/js/presentation.js";
 import { applyAppend, createTrackBuilder, stageAppend, stageSeal } from "../dist/js/replay.js";
-import { levelAsset } from "../dist/js/rooms.js";
+import { levelAsset } from "../scripts/baseline-fixtures.mjs";
 import { createSession } from "../dist/js/session.js";
 import { expansionRoomIds, expansionRoutes } from "../scripts/round-campaign-routes.mjs";
 

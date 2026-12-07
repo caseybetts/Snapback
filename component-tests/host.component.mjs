@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { installHost } from '../dist/js/host.js';
 import { KeyboardInput } from '../dist/js/input.js';
 import { buildScene } from '../dist/js/presentation.js';
-import { firstRoom, loadLevelPack } from '../dist/js/levels.js';
-import { fixturePacks, levelAsset } from '../dist/js/rooms.js';
+import { firstRoom, loadLevelPack } from '../scripts/baseline-fixtures.mjs';
+import { fixturePacks, levelAsset } from '../scripts/baseline-fixtures.mjs';
 import { createSession } from '../dist/js/session.js';
 import { createRoomCheckpoint } from '../dist/js/checkpoints.js';
 
@@ -21,7 +21,7 @@ function browserHarness() {
     set(target, key, value) { target[key] = value; return true; },
   });
   const getElementById = id => {
-    if (!elements.has(id)) elements.set(id, { textContent: '', hidden: false, attributes: {}, setAttribute(name, value) { this.attributes[name] = value; } });
+    if (!elements.has(id)) elements.set(id, { textContent: '', hidden: false, attributes: {}, addEventListener() {}, removeEventListener() {}, style: { setProperty() {} }, setAttribute(name, value) { this.attributes[name] = value; } });
     return elements.get(id);
   };
   const ownerDocument = { getElementById };
@@ -155,14 +155,14 @@ test('I15 Space acts once, follows the displayed cell cue, and gives the machine
     assert.equal(cell().kind, 'ground');
     assert.equal(carry(), '');
     drive(browser, 64, 'ArrowDown');
-    assert.equal(cue(), 'Space · rewind 12 s');
+    assert.equal(cue(), 'Space / Interact · rewind 12 s');
     drive(browser, 1, 'Space');
     assert.equal(session.readView().tick, 65 - 720);
     assert.equal(browser.elements.get('countdown-row').hidden, false);
   } finally { browser.disposeAll(); }
 });
 
-test('I01/I15 host uses ordered cardinal edges, shows the duration, and consumes one eligible rewind across catch-up', () => {
+test('I01/I15 host uses ordered direction edges, shows the duration, and consumes one eligible rewind across catch-up', () => {
   const short = structuredClone(fixturePacks.earlyReplay);
   short.rooms[short.order[0]].machine.rewindSeconds = 1;
   const s = makeSession(short);
@@ -183,11 +183,11 @@ test('I01/I15 host uses ordered cardinal edges, shows the duration, and consumes
     b.setNow(50_000); b.frame();
     assert.equal(s.readView().tick, 3);
     assert.deepEqual(s.attempt.builder.motions.slice(0, 3).map(m => m.to), [
-      { x: 512, y: 1272 }, { x: 520, y: 1272 }, { x: 528, y: 1272 },
+      { x: 512, y: 1272 }, { x: 518, y: 1266 }, { x: 524, y: 1260 },
     ]);
     key(b, 'ArrowRight', 'keyup', 50);
     b.setNow(66_667); b.frame();
-    assert.deepEqual(s.readView().avatars[0].position, { x: 528, y: 1264 });
+    assert.deepEqual(s.readView().avatars[0].position, { x: 524, y: 1252 });
     key(b, 'ArrowUp', 'keyup', 67);
     key(b, 'ArrowDown', 'keydown', 67);
     for (let i = 0; i < 98; i++) {
@@ -195,7 +195,7 @@ test('I01/I15 host uses ordered cardinal edges, shows the duration, and consumes
       key(b, 'ArrowDown', 'keydown', next / 1000);
       b.setNow(next); b.frame();
     }
-    assert.equal(b.elements.get('machine-ready').textContent, 'Space · rewind 1 s');
+    assert.equal(b.elements.get('machine-ready').textContent, 'Space / Interact · rewind 1 s');
     assert.equal(s.attempt.tracks.length, 0, 'entry alone leaves time running');
     key(b, 'ArrowDown', 'keyup', b.nowUs() / 1000);
     key(b, 'Space', 'keydown', b.nowUs() / 1000);

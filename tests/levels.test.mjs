@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { firstRoom, loadLevelPack, successor } from "../dist/js/levels.js";
+import { firstRoom, loadLevelPack, successor } from "../scripts/baseline-fixtures.mjs";
 import { contains, overlapsInterior } from "../dist/js/geometry.js";
-import { fixturePacks, levelAsset } from "../dist/js/rooms.js";
+import { fixturePacks, levelAsset } from "../scripts/baseline-fixtures.mjs";
 
 function freshPack() {
   return structuredClone(levelAsset);

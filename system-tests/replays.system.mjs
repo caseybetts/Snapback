@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession } from '../dist/js/session.js';
-import { loadLevelPack } from '../dist/js/levels.js';
-import { levelAsset, fixturePacks } from '../dist/js/rooms.js';
+import { loadLevelPack } from '../scripts/baseline-fixtures.mjs';
+import { levelAsset, fixturePacks } from '../scripts/baseline-fixtures.mjs';
 import { buildScene } from '../dist/js/presentation.js';
 
 const command = (direction = 'idle', actionPressed = false) => ({ direction, actionPressed });

@@ -1,4 +1,5 @@
-import { avatarFootprint, contains, overlapsInterior } from "./geometry.js";
+import { resolvePaint } from "./paint.js";
+import { avatarFootprint, machineReach, overlapsInterior } from "./geometry.js";
 import type { AvatarPose, DoorState, ObjectId, RoomDefinition, RoomSnapshot, TerminalEvent } from "./types.js";
 
 export type DoorResolution = Pick<RoomSnapshot, "doors" | "heldPlateIds">;
@@ -28,17 +29,24 @@ export function heldPlates(room: RoomDefinition, avatars: readonly AvatarPose[])
 }
 
 export function canActivate(room: RoomDefinition, live: AvatarPose, actionPressed: boolean): boolean {
-  return live.role === "live" && actionPressed && contains(room.machine.rect, avatarFootprint(live, room));
+  return live.role === "live" && actionPressed && machineReach(room, live);
 }
 
 export function liveAtExit(room: RoomDefinition, live: AvatarPose): boolean {
-  return live.role === "live" && overlapsInterior(avatarFootprint(live, room), room.exit.rect);
+  if (live.role !== "live") return false;
+  const footprint = avatarFootprint(live, room);
+  if (!overlapsInterior(footprint, room.exit.rect)) return false;
+  const aperture = room.exitDoor;
+  if (!aperture) return true;
+  return aperture.inward === "east" || aperture.inward === "west"
+    ? footprint.top >= aperture.rect.top && footprint.bottom <= aperture.rect.bottom
+    : footprint.left >= aperture.rect.left && footprint.right <= aperture.rect.right;
 }
 
 export function validTerminal(room: RoomDefinition, event: TerminalEvent, finalPose: AvatarPose): boolean {
   return event.id === finalPose.id && finalPose.role === "replay" &&
     event.position.x === finalPose.position.x && event.position.y === finalPose.position.y &&
-    contains(room.machine.rect, avatarFootprint(finalPose, room));
+    machineReach(room, finalPose);
 }
 
 export function reconcileDoors(
@@ -92,6 +100,7 @@ export function resolvePuzzleBoundary(room: RoomDefinition, prior: RoomSnapshot,
     const deferred = !commanded && wasOpen && occupied;
     shutters[shutter.id] = Object.freeze({ open: commanded || deferred, deferred });
   }
-  return Object.freeze({ tick, heldPlateIds: doorResult.heldPlateIds, doors: doorResult.doors,
+  return Object.freeze({ ...resolvePaint(room, prior, avatars), ...(prior.objectArrivalApplied ? { objectArrivalApplied: true as const } : {}),
+    tick, heldPlateIds: doorResult.heldPlateIds, doors: doorResult.doors,
     latchedRelayIds: Object.freeze([...latched].sort()), bridges: Object.freeze(bridges), shutters: Object.freeze(shutters), cells: prior.cells });
 }

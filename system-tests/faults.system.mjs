@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSession } from "../dist/js/session.js";
-import { loadLevelPack } from "../dist/js/levels.js";
+import { loadLevelPack } from "../scripts/baseline-fixtures.mjs";
 import { createTrackBuilder, stageAppend, applyAppend, stageSeal } from "../dist/js/replay.js";
 import { heldPlates, reconcileDoors } from "../dist/js/puzzles.js";
 import { buildScene, renderFrame } from "../dist/js/presentation.js";
@@ -71,6 +71,7 @@ function recordingCanvas() {
   const calls = [];
   let path;
   const ctx = {
+    measureText(text) { return { width: text.length * 6 }; },
     canvas: { width: 640, height: 480 },
     roundRect(...args) { path = { kind: "roundRect", args }; },
     rect(...args) { path = { kind: "rect", args }; },

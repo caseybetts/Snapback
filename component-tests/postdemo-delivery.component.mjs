@@ -7,8 +7,8 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installHost } from '../dist/js/host.js';
 import { KeyboardInput } from '../dist/js/input.js';
-import { firstRoom, loadLevelPack } from '../dist/js/levels.js';
-import { levelAsset } from '../dist/js/rooms.js';
+import { firstRoom, loadLevelPack } from '../scripts/baseline-fixtures.mjs';
+import { levelAsset } from '../scripts/baseline-fixtures.mjs';
 import { createSession } from '../dist/js/session.js';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -23,7 +23,7 @@ function canvasHarness() {
     set(target, key, value) { target[key] = value; return true; },
   });
   const getElementById = id => {
-    if (!elements.has(id)) elements.set(id, { textContent: '', hidden: false, setAttribute() {} });
+    if (!elements.has(id)) elements.set(id, { textContent: '', hidden: false, setAttribute() {}, addEventListener() {}, removeEventListener() {}, style: { setProperty() {} } });
     return elements.get(id);
   };
   const document = { getElementById };
@@ -62,7 +62,7 @@ test('I10 artwork reaches the Crossing renderer and a missing floor texture stil
     }
     set src(value) { this.url = value; }
   }
-  globalThis.window = b.window;
+  globalThis.window = { ...b.window, location: { href: 'http://127.0.0.1/Snapback/' } };
   globalThis.document = { ...b.document, querySelector(selector) { return selector === '#room-canvas' ? b.canvas : selector === '#game-hud' ? { ownerDocument: b.document } : null; } };
   globalThis.Image = ImageDouble;
   globalThis.requestAnimationFrame = b.requestAnimationFrame;
@@ -75,7 +75,7 @@ test('I10 artwork reaches the Crossing renderer and a missing floor texture stil
     assert.equal((await stat(new URL('../dist/assets/lab-floor.png', import.meta.url))).isFile(), true);
     b.frame();
     assert.equal(b.elements.get('room-title').textContent, 'The Crossing');
-    assert.equal(b.elements.get('game-status').textContent, 'Playing');
+    assert.equal(b.elements.get('game-status').textContent, 'Entering');
     assert.ok(b.calls.some(([name]) => name === 'drawImage'), 'decoded laboratory art is drawn by the real renderer');
     assert.ok(b.calls.some(([name, label]) => name === 'fillText' && label === 'LIVE'));
 
@@ -113,7 +113,7 @@ test('I10 artwork reaches the Crossing renderer and a missing floor texture stil
     missingArtwork = true;
     b.calls.length = 0;
     await import(`../dist/js/main.js?i10-art-failure=${Date.now()}`);
-    assert.equal(b.elements.get('game-status').textContent, 'Playing');
+    assert.equal(b.elements.get('game-status').textContent, 'Entering');
     assert.equal(b.elements.get('status-detail').hidden, true);
     assert.ok(b.calls.some(([name, label]) => name === 'fillText' && label === 'LIVE'));
     assert.equal(b.calls.some(([name]) => name === 'drawImage'), false);

@@ -1,5 +1,6 @@
+import { resolvePaint } from "./paint.js";
 import type {
-  Activation, AvatarMotion, AvatarPose, CellLocation, Diagnostic, Fraction, LandingResult, ObjectId,
+  Activation, AvatarMotion, AvatarPose, CellLocation, Diagnostic, Fraction, LandingResult, ObjectId, ObjectTransfer,
   PlayerCommand, ReplayStep, ItemEvent, Result, RoomDefinition, RoomSnapshot, Solid, StepResult, Tick, TimelineBreak,
 } from "./types.js";
 import {
@@ -7,7 +8,8 @@ import {
   firstForbiddenPassagePenetration, resolveLiveMotion, sampleMotion, stationary, validMotion,
 } from "./geometry.js";
 import { liveAtExit, resolvePuzzleBoundary, shutterPhase, validTerminal } from "./puzzles.js";
-import { applyItemEvent, cellRect, selectInteraction } from "./interactions.js";
+import { applyItemEvent, cellRect, objectBoothInReach, selectInteraction } from "./interactions.js";
+import { applyObjectArrival } from "./object-transfer.js";
 
 type StepInput = {
   room: RoomDefinition;
@@ -15,6 +17,8 @@ type StepInput = {
   avatars: readonly AvatarPose[];
   liveCommand: PlayerCommand;
   replay: ReplayStep;
+  transfer?: ObjectTransfer;
+  sendIssue?: (itemId: ObjectId, senderId: number, sendTick: Tick) => string | undefined;
 };
 
 type LandingInput = {
@@ -23,7 +27,20 @@ type LandingInput = {
   roster: readonly AvatarPose[];
   live: AvatarPose;
   tick: Tick;
+  transfer?: ObjectTransfer;
 };
+
+function arrivalAt(
+  room: RoomDefinition, transfer: ObjectTransfer | undefined, snapshot: RoomSnapshot, tick: Tick, avatars: readonly AvatarPose[],
+): { kind: "success"; snapshot: RoomSnapshot } | Extract<LandingResult, { kind: "break" }> {
+  if (transfer?.phase !== "armed" || transfer.arrivalTick !== tick || snapshot.objectArrivalApplied)
+    return { kind: "success", snapshot };
+  const arrival = applyObjectArrival(room, transfer, tick, snapshot.cells, avatars);
+  if (arrival.ok) return { kind: "success", snapshot: { ...snapshot, cells: arrival.cells, objectArrivalApplied: true } };
+  return { kind: "break", failure: { tick, fraction: { n: 0n, d: 1n }, snapshot: { ...snapshot, tick }, avatars,
+    affectedId: transfer.senderId, affectedRole: "replay", blockerKind: "item", blockerId: arrival.blockerId,
+    targetRect: cellRect(transfer.output, room.coordinateScale), reason: arrival.reason } };
+}
 
 function diagnostic(room: RoomDefinition, tick: Tick, code: string, message: string, avatarId?: number) {
   return { kind: "diagnostic" as const, diagnostic: { code, message, tick, roomId: room.id, avatarId } };
@@ -158,7 +175,7 @@ export function simulateStep(input: StepInput): StepResult {
 
 // Resolve retirements and arrivals before applying item events and transitions.
 export function resolveBoundary(input: StepInput, motions: readonly AvatarMotion[], solids: readonly Solid[]): StepResult {
-  const { room, replay, snapshot, liveCommand } = input;
+  const { room, replay, snapshot, liveCommand, transfer } = input;
   const tick = snapshot.tick + 1;
   const ending = new Map(motions.map(({ id, role, path }) => [id, { id, role, position: path.to }]));
   for (const event of replay.terminals) {
@@ -178,7 +195,10 @@ export function resolveBoundary(input: StepInput, motions: readonly AvatarMotion
 
   const live = nextAvatars.find(avatar => avatar.role === "live");
   if (!live) return diagnostic(room, tick, "invalid-roster", "The boundary is missing its live avatar.");
-  let cells: Readonly<Record<ObjectId, CellLocation>> = snapshot.cells ?? Object.freeze(Object.create(null));
+  const arrival = arrivalAt(room, transfer, snapshot, tick, nextAvatars);
+  if (arrival.kind === "break") return arrival;
+  const arrived = arrival.snapshot;
+  let cells: Readonly<Record<ObjectId, CellLocation>> = arrived.cells ?? Object.freeze(Object.create(null));
   const actions = [...(replay.itemActions ?? [])].sort((a, b) => a.actorId - b.actorId);
   const acted = new Set<number>();
   for (const action of actions) {
@@ -189,12 +209,20 @@ export function resolveBoundary(input: StepInput, motions: readonly AvatarMotion
       return diagnostic(room, tick, "invalid-item-action", "Replay item action names an invalid actor, tick, or item.", action.actorId);
     if (action.kind === "install" && !room.sockets.some(socket => socket.id === action.socketId))
       return diagnostic(room, tick, "invalid-item-action", "Replay item action names an undefined socket.", action.actorId);
+    if (action.kind === "send") {
+      if (transfer?.phase !== "armed" || !arrived.objectArrivalApplied || transfer.boothId !== action.boothId ||
+        transfer.itemId !== action.itemId || transfer.senderId !== action.actorId || transfer.sendTick !== tick ||
+        actor.position.x !== action.contact.x || actor.position.y !== action.contact.y || !objectBoothInReach(room, actor)) {
+        return diagnostic(room, tick, "invalid-send-receipt", "The recorded send does not match the object transfer or booth pose.", action.actorId);
+      }
+      continue;
+    }
     const changed = applyItemEvent(room, cells, actor, action);
     if (!changed) {
       const socket = action.kind === "install" ? room.sockets.find(item => item.id === action.socketId) : undefined;
       const location = snapshot.cells?.[action.itemId];
       const targetRect = socket?.rect ?? cellRect(action.kind === "pickup" && location?.kind === "ground"
-        ? location.position : action.contact);
+        ? location.position : action.contact, room.coordinateScale);
       const blockerKind = action.kind === "install" ? "socket" : "item";
       const reason = {
         pickup: "The recorded pickup needs the same cell within reach and free hands.",
@@ -216,10 +244,21 @@ export function resolveBoundary(input: StepInput, motions: readonly AvatarMotion
   }
 
   const exitsNow = liveAtExit(room, live);
-  const liveChoice = liveCommand.actionPressed && !exitsNow ? selectInteraction(room, cells, live) : undefined;
+  const liveChoice = liveCommand.actionPressed && !exitsNow ? selectInteraction(room, cells, live, {
+    tick, transfer, sendIssue: (itemId, senderId) =>
+      input.sendIssue ? input.sendIssue(itemId, senderId, tick) : "The object booth is unavailable.",
+  }) : undefined;
   let liveItemEvent: ItemEvent | undefined;
+  let objectTransfer: ObjectTransfer | undefined;
   let activation: Activation | null = null;
   if (liveChoice?.kind === "rewind") activation = { tick, position: live.position };
+  else if (liveChoice?.kind === "send" && room.objectBooth) {
+    const booth = room.objectBooth;
+    objectTransfer = Object.freeze({ phase: "pending", boothId: booth.id, itemId: liveChoice.itemId,
+      senderId: live.id, sendTick: tick, arrivalTick: tick - booth.rewindTicks, output: booth.output });
+    liveItemEvent = { ...liveChoice, tick };
+    cells = Object.freeze({ ...cells, [objectTransfer.itemId]: Object.freeze({ kind: "in-transit" as const }) });
+  }
   else if (liveChoice?.kind === "pickup" || liveChoice?.kind === "drop" || liveChoice?.kind === "install") {
     const event: ItemEvent = { ...liveChoice, tick };
     const changed = applyItemEvent(room, cells, live, event);
@@ -227,16 +266,19 @@ export function resolveBoundary(input: StepInput, motions: readonly AvatarMotion
     liveItemEvent = event;
     cells = changed;
   }
-  const nextSnapshot = resolveOccupancy(room, { ...snapshot, cells }, nextAvatars, tick);
+  const painted = { ...arrived, cells, ...resolvePaint(room, snapshot, nextAvatars, motions) };
+  const nextSnapshot = resolveOccupancy(room, painted, nextAvatars, tick);
   return {
     kind: "success", nextSnapshot, motions, nextAvatars,
     liveExit: exitsNow,
     liveActivation: activation,
     ...(liveItemEvent ? { liveItemEvent } : {}),
+    ...(objectTransfer ? { objectTransfer } : {}),
+    ...(room.objectBooth && (liveChoice?.kind === "hold" || liveChoice?.kind === "none") ? { interactionNotice: liveChoice.reason } : {}),
   };
 }
 
-export function validateLanding({ room, restored, roster, live, tick }: LandingInput): LandingResult {
+export function validateLanding({ room, restored, roster, live, tick, transfer }: LandingInput): LandingResult {
   if (!Number.isSafeInteger(tick) || restored.tick !== tick) {
     return diagnostic(room, tick, "invalid-landing-tick", "The restored snapshot must match the rewind destination.");
   }
@@ -249,5 +291,7 @@ export function validateLanding({ room, restored, roster, live, tick }: LandingI
   const placement = avatars.map(stationaryMotion);
   const conflict = firstConflict(room, effectiveSolids(room, restored), placement);
   if (conflict) return { kind: "break", failure: breakScene(conflict, restored, placement) };
-  return { kind: "success", snapshot: resolveOccupancy(room, restored, avatars, tick), roster: avatars };
+  const arrival = arrivalAt(room, transfer, restored, tick, avatars);
+  if (arrival.kind === "break") return arrival;
+  return { kind: "success", snapshot: resolveOccupancy(room, arrival.snapshot, avatars, tick), roster: avatars };
 }

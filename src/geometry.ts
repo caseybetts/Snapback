@@ -14,6 +14,15 @@ export function contains(outer: Rect, inner: Rect): boolean {
     outer.right >= inner.right && outer.bottom >= inner.bottom;
 }
 
+/** True once at least half of the avatar's visible footprint overlaps a machine. */
+export function machineReach(room: RoomDefinition, pose: AvatarPose): boolean {
+  const footprint = avatarFootprint(pose, room);
+  const width = Math.max(0, Math.min(footprint.right, room.machine.rect.right) - Math.max(footprint.left, room.machine.rect.left));
+  const height = Math.max(0, Math.min(footprint.bottom, room.machine.rect.bottom) - Math.max(footprint.top, room.machine.rect.top));
+  const footprintArea = BigInt(footprint.right - footprint.left) * BigInt(footprint.bottom - footprint.top);
+  return 2n * BigInt(width) * BigInt(height) >= footprintArea;
+}
+
 export function avatarFootprint(pose: AvatarPose, room: RoomDefinition): Rect {
   const { x, y } = pose.position;
   const { halfWidth, halfHeight } = room.movement;
@@ -60,7 +69,7 @@ export function validMotion(path: FixedMotion): boolean {
     stopFraction.d <= 0n || stopFraction.n < 0n || stopFraction.n > stopFraction.d) return false;
   const movesX = from.x !== to.x;
   const movesY = from.y !== to.y;
-  return !(movesX && movesY) && ((movesX || movesY) === (stopFraction.n > 0n));
+  return (movesX || movesY) === (stopFraction.n > 0n);
 }
 
 function offsetAt(path: FixedMotion, axis: "x" | "y", time: Fraction): Fraction {
@@ -138,8 +147,7 @@ export function firstForbiddenPassagePenetration(
 ): Fraction | null {
   const { from, to } = path;
   if (from.x === to.x && from.y === to.y) return null;
-  const actual = from.x !== to.x ? (to.x > from.x ? "east" : "west") : (to.y > from.y ? "south" : "north");
-  return actual === allowed ? null : firstSolidPenetration(path, footprint, passage);
+  return passageAllows(to.x - from.x, to.y - from.y, allowed) ? null : firstSolidPenetration(path, footprint, passage);
 }
 
 export interface Contact {
@@ -166,34 +174,37 @@ export function firstPairConflict(room: RoomDefinition, paths: readonly AvatarMo
   return best;
 }
 
+export function directionAxes(direction: Direction): { x: number; y: number } {
+  return { x: direction.includes("east") ? 1 : direction.includes("west") ? -1 : 0,
+    y: direction.includes("south") ? 1 : direction.includes("north") ? -1 : 0 };
+}
+
+function passageAllows(dx: number, dy: number, allowed: string): boolean {
+  return allowed === "east" ? dx > 0 : allowed === "west" ? dx < 0 : allowed === "south" ? dy > 0 : dy < 0;
+}
+
 export function resolveLiveMotion(
   room: RoomDefinition, pose: AvatarPose, direction: Direction, solids: readonly Solid[],
 ): FixedMotion {
   const { x, y } = pose.position;
-  if (direction === "idle") return stationary(x, y);
-
-  const horizontal = direction === "east" || direction === "west";
-  const sign = direction === "east" || direction === "south" ? 1 : -1;
-  const speed = room.movement.speed;
+  const axes = directionAxes(direction);
+  if (!axes.x && !axes.y) return stationary(x, y);
+  const speed = axes.x && axes.y ? Math.round(room.movement.speed / Math.SQRT2) : room.movement.speed;
+  const dx = axes.x * speed, dy = axes.y * speed;
   const box = avatarFootprint(pose, room);
-  const forbidden = room.passages.filter(passage => passage.allowedDirection !== direction);
-  if (forbidden.some(passage => overlapsInterior(box, passage.rect))) return stationary(x, y);
-  let distance = speed;
-  for (const { rect } of [...solids, ...forbidden]) {
-    const inLane = horizontal
-      ? box.top < rect.bottom && rect.top < box.bottom
-      : box.left < rect.right && rect.left < box.right;
-    if (!inLane) continue;
-    const gap = horizontal
-      ? (sign > 0 ? rect.left - box.right : box.left - rect.right)
-      : (sign > 0 ? rect.top - box.bottom : box.top - rect.bottom);
-    if (gap >= 0 && gap < distance) distance = gap;
+  const forbidden = room.passages.filter(passage => !passageAllows(dx, dy, passage.allowedDirection));
+  const obstacles = [...solids, ...forbidden].sort((a, b) => a.id.localeCompare(b.id));
+  const proposed: FixedMotion = { from: pose.position, to: { x: x + dx, y: y + dy }, stopFraction: ONE_FRACTION };
+  let stop = ONE_FRACTION;
+  for (const obstacle of obstacles) {
+    const hit = firstSolidPenetration(proposed, box, obstacle.rect);
+    if (hit && compareFractions(hit, stop) < 0) stop = hit;
   }
-
-  if (distance === 0) return stationary(x, y);
-  return {
-    from: pose.position,
-    to: { x: x + (horizontal ? sign * distance : 0), y: y + (horizontal ? 0 : sign * distance) },
-    stopFraction: distance === speed ? ONE_FRACTION : fraction(BigInt(distance), BigInt(speed)),
-  };
+  if (!stop.n) return stationary(x, y);
+  const endpoint = { x: x + Number(BigInt(dx) * stop.n / stop.d), y: y + Number(BigInt(dy) * stop.n / stop.d) };
+  if (endpoint.x === x && endpoint.y === y) return stationary(x, y);
+  const result = { from: pose.position, to: endpoint, stopFraction: stop };
+  // Integer rounding must never redirect a clipped segment through another solid.
+  if (obstacles.some(obstacle => firstSolidPenetration(result, box, obstacle.rect))) return stationary(x, y);
+  return result;
 }

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadLevelPack } from "../dist/js/levels.js";
-import { levelAsset, fixturePacks } from "../dist/js/rooms.js";
+import { loadLevelPack } from "../scripts/baseline-fixtures.mjs";
+import { levelAsset, fixturePacks } from "../scripts/baseline-fixtures.mjs";
 import { emptySnapshot, resolvePuzzleBoundary, shutterPhase } from "../dist/js/puzzles.js";
 import * as history from "../dist/js/history.js";
 import { createSession } from "../dist/js/session.js";

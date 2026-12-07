@@ -40,6 +40,7 @@ function validItemEvent(event: ItemEvent, tick: Tick): boolean {
     case "pickup": return true;
     case "drop": return !!event.position && [event.position.x, event.position.y].every(Number.isSafeInteger);
     case "install": return typeof event.socketId === "string" && event.socketId.length > 0;
+    case "send": return typeof event.boothId === "string" && event.boothId.length > 0;
   }
 }
 

@@ -1,5 +1,36 @@
 # Snapback component testing report
 
+## Post Third Playtest component run (R42–R49)
+
+**Run date** December 7, 2026
+
+**Result** 52 passed, 0 failed, 0 skipped. The full unit suite passed before the component run.
+
+| Check | Result |
+|---|---|
+| I23 | The host renders numbered tiles with separate lock and clear states. The modal pauses fixed steps, restores focus, rejects stale entry acknowledgments, and starts one fresh selected attempt. The current room and completion set persist separately. |
+| I24 | An accepted rewind publishes an attempt-scoped pulse signal. Simulation keeps stepping and restart resets the signal. |
+| I25 | Power Up, Return Route and Bridge Relay clear and leave tracks. Canvas wall fills stop at the opening intervals. |
+| I26 | Sending leaves the avatar in the present. Exact landing places one original cell on the tray and permits pickup. Late retrieval leaves the pending transfer intact. Earlier landing followed by blocking the tray freezes with transfer attribution. Restart resets the attempt and booth budget. |
+
+The initial aggregate passed 46 of 51. The browser fixtures needed a location and a focus model, the synthetic transfer room needed a valid hint and scaled positions, and the Power Up successor check needed to follow the current campaign order. The new blocked-tray scenario brought the final suite to 52.
+
+Reproduce with `node --test --test-isolation=none --test-reporter=tap component-tests/*.component.mjs` after the unit build. New cases are in [postplaytest.component.mjs](component-tests/postplaytest.component.mjs).
+
+## Post Second Playtest component run (R36–R41)
+
+**Run date** December 7, 2026
+
+**Result** 46 passed, 0 failed, 0 skipped.
+
+The initial component run passed 36 of 39 earlier checks. Harness event targets and expected text/movement were updated for the new controls, eight-direction input and entry status. Earlier exact room routes use the pinned first-playtest content fixture with the production components.
+
+component-tests/second-playtest.component.mjs adds I18–I22 coverage against current production assets. A fake-clock browser host verifies the 299/300 ms entry boundary, held WASD after time rebasing, diagonal recording, simultaneous joystick/action pointers, cancellation and focus cleanup, hidden-time suspension and stale callbacks after Restart. Session integration verifies frozen success, exactly-once room advancement, paint projection, clean pre-entry rewind and restart. All 20 current room solutions also run with cell installation assertions.
+
+Reproduce with `node --test --test-isolation=none --test-reporter=tap component-tests/*.component.mjs` after the unit build.
+
+The system run found that the final completion HUD waited until the next animation frame. The host now redraws immediately after acknowledging a completed presentation phase. A regression check asserts that the finishing frame shows Escaped. All 46 component checks passed again after this fix and the system-phase label/mobile layout changes.
+
 This run checks how the ten Snapback components work together. The I01–I09 scenarios come from the [component design](ComponentDesign.md). Unit results remain in the [unit testing report](UnitTesting.md).
 
 **Run date** November 29, 2026  
@@ -69,3 +100,23 @@ The suites ran on Windows with Node.js v26.13.0. Use `npm.cmd` in PowerShell if 
 | I13 Repository path | An isolated mount served only the production page, artwork, and recursive runtime module graph beneath `/Snapback/`. The component suite checked the same package used for the ten-room sequence. [Delivery component checks](component-tests/postdemo-delivery.component.mjs) |
 
 The initial regression run exposed three old component expectations tied to the first playable build. The fixtures now use the `LIVE` label, the expanded room order, and the faster Double Lock routes. The same reproduction command above runs the full 33-test component suite.
+
+## Post First Playtest component run (R30–R35)
+
+**Run date** November 29, 2026
+
+**Result** 39 passed, 0 failed, 0 skipped after the [135-check unit run](UnitTesting.md#post-first-playtest-unit-run-r30r35).
+
+| Integration | Evidence |
+|---|---|
+| I14 Checkpoint, progression and restart | A real host step cleared the current room without changing its checkpoint. The following frame advanced the room and saved its ID. Completing and restarting the final room retained that ID. A new session loaded the saved room at tick zero with the authored cell, closed gate and one avatar. [Host suite](component-tests/host.component.mjs) |
+| I15 Input, clock and presentation | Host dispatch against a simulated browser clock exercised Space pickup and drop, held-key suppression, carry cues, and machine priority. R cleared inventory and the attempt before another step could run. The machine label reached Canvas, early rewind retained the signed countdown, and the packaged page omitted the Destination field. [Host suite](component-tests/host.component.mjs) |
+| I16 Item history and replay | Through two rewinds, one recording picked up and dropped a cell, another picked up that same cell and installed it, and its linked gate opened. A positive-time rewind restored the installed cell. Withholding the required cell froze at the attributed pickup and preserved the prior cells and doors. Restart restored the authored state. [Item integration suite](component-tests/round-items.component.mjs) |
+| I17 Campaign and package | The ten original rooms led into Power Up. A session then cleared rooms 11–20 in declared order and checked the count, exact exit ticks, fresh room state and resettable final room. The production module graph and artwork resolved beneath the repository mount. [Progression suite](component-tests/progression.component.mjs) · [Delivery suite](component-tests/postdemo-delivery.component.mjs) |
+
+The integration suite reproduced the expected failure handling without finding a new functional defect. Desktop label readability and puzzle communication are assessed in the [system report](SystemTesting.md#post-first-playtest-system-run-r30r35).
+
+```sh
+npm run build
+node --test --test-isolation=none --test-reporter=spec "component-tests/*.component.mjs"
+```

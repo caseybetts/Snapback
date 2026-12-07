@@ -1,7 +1,8 @@
 # Snapback system design
 
-**Status:** Post-demo system design for review  
-**Requirements baseline:** [Requirements.md](Requirements.md), R01–R29 and the six Post First Playtest bullets mapped to R30–R35 below
+**Status:** Post Third Playtest automated verification passed. Human playtest is next.
+
+**Requirements baseline:** [Requirements.md](Requirements.md), R01–R49. Section 11 defines the new design. Section 10 covers R36–R41. Section 9 maps the six Post First Playtest bullets to R30–R35.
 
 **V-model stage:** System and architectural design, paired with system verification and subsystem integration planning
 
@@ -192,3 +193,87 @@ Keep the first ten rooms as the existing teaching sequence. Add the following te
 | S17 | R34, R11, R16, R21–R22 | Clear a socket puzzle and hand a cell from a replay to the live avatar. Rewind through pickup, drop, and install and validate ownership for positive and pre-entry time. Change a cell location to prevent a recorded action and verify a freeze with object attribution. Allow a compatible change while active recordings continue. |
 | S18 | R35, R03–R04, R14, R26 | Clear the verified expanded campaign and verify the final room, count, and saved progress. Exercise the use of all distinct level decisions. Review new rooms for teaching sequence, timing, and alternate routes before release. |
 | S19 | R29, R30, R33, R35 | Serve the compiled package under a repository path, load and resume an advanced room, and complete the campaign with the keyboard. Check the site’s checkpoint key is isolated from other project paths on the same host. |
+
+## 10. Post Second Playtest system design
+
+This section defines the R36–R41 target and takes precedence over earlier cardinal-only movement, desktop-only support, 12-unit speed, interior entry/exit placement, and immediate room advancement. Earlier sections retain the baseline puzzle and timeline rules. These contracts govern the implementation. Automated results are recorded in SystemTesting.md. Physical mobile-device verification and human playtesting remain pending.
+
+### Movement and mobile controls (R36–R38, R41)
+
+Enable arrows and physical W/A/S/D keys together at startup. Combine aliases per axis so releasing W while Up remains held keeps north active. Opposing directions cancel on that axis. Two perpendicular directions produce diagonal movement. Use 18 world units per tick at 60 Hz, which increases the current 12-unit cardinal speed by 50 percent. Normalize diagonals to the same total speed, with fixed-point rounding within 0.01 percent. Keep full-path collision and pair sweeps, including diagonal corner approaches. Stop the entire move at first obstruction for this release, with no wall sliding. A diagonal through a one-way passage is legal only when its normal component follows the arrow.
+
+Use an on-screen left-thumb virtual joystick with an eight-direction output and a central dead zone. Provide right-side Interact and Restart buttons, supporting movement and interaction with different fingers simultaneously. Interact uses the same contextual rules as Space. Restart is available during failure and transitions. Keyboard input remains available on touch devices. Combine keyboard and touch axis intents, clamp each to −1, 0, or 1, then normalize. Release touch intent on pointer cancellation, focus loss, and transitions. Held interaction requires release before another action.
+
+Fit the entire room and controls in portrait and landscape layouts without covering playable floor. Move status below or beside the room according to available space. Account for safe-area insets, use touch targets at least 48 CSS pixels square, and keep machine duration, live identity, inventory and failure cues readable. Resize and orientation changes preserve the attempt. The supported mobile target is current iOS Safari and Android Chrome. Verify real touch behavior during the testing phase.
+
+The virtual joystick is a selected control convention. An example of this established touchscreen control appears in the [Godot virtual joystick documentation](https://docs.godotengine.org/en/stable/classes/class_virtualjoystick.html). Snapback continues to use its browser runtime.
+
+### Edge doorways and presentation transitions (R39)
+
+Every shipping room has an entry and exit doorway on an outer map edge. Preserve stable room IDs, checkpoint identity, and progression order while adapting geometry and intended routes. Each doorway has an inward normal and an aperture wide enough for the full avatar. Only the designated entry and exit openings interrupt the outer boundary.
+
+At room load, restart, or checkpoint resume, show the avatar moving inward from fully outside to its canonical entry pose, fully inside with a four-world-unit margin. Use a 0.3-second presentation animation. Freeze the room at tick zero until it finishes, then enable gameplay. The canonical entry pose is the original avatar's tick-zero pose for recordings. Historical births at tick zero use that pose directly. Rewind does not replay the introductory animation or advance the room clock during it.
+
+The human confirmed that reaching the exit locks in success immediately. Apply existing contradiction precedence through the successful exit boundary. Then freeze gameplay and discard later replay obligations while a 0.3-second presentation animation moves the live avatar outward until its entire body clears the edge. Advance the room or show final completion after the animation. Save the successor checkpoint only when the successor becomes active. Refresh during walk-off therefore reloads the exiting room. Restart during either animation starts a fresh entry animation in the currently active room. Input and wall-clock catch-up from an animation cannot leak into gameplay.
+
+### Visual wet paint (R40)
+
+The human confirmed that paint is a visual aid. Place a clearly marked wet-paint patch on a required route in one existing campaign room, preserving its stable ID and the campaign count. Use Power Up, the first cell/socket teaching room, with paint between the entry and the cell bay. Keep both its intended puzzle route and a return through paint traversable.
+
+Each avatar starts with zero paint. Positive footprint overlap with the patch fills paint to 100 percent. While overlapping it, keep the value at 100 and reset the footprint distance accumulator. After leaving, emit a footprint every 64 world units of actual traveled distance, alternating feet. Each emitted footprint consumes one percentage point. Standing still consumes none. A continuous departure produces exactly 100 prints before depletion. Re-entering refills and starts a fresh spacing interval. Marks persist until rewind, restart, or room change removes them through the corresponding room history.
+
+Live and recorded avatars both carry paint. Derive paint from their resolved routes and the current world, allowing a valid replay to acquire different visual paint after a compatible world change. Footprints never block movement or trigger puzzle objects. Paint amount, residual distance and foot parity are restorable per-avatar state. Rewind restores historical marks and historical avatars' paint. A newly controlled version starts empty at the machine. Prehistory has no marks or paint. Render marks under avatars with enough contrast to see the route while keeping puzzle symbols and failure highlights readable.
+
+### Planned system verification
+
+| ID | Requirements | Observable pass condition |
+|---|---|---|
+| S20 | R36–R37, R41, R11, R16 | Both key sets work immediately, including mixed aliases, opposing keys and diagonals. Cardinal travel is 18 units per tick and diagonal magnitude matches within 0.01 percent. Verify walls, narrow corners, passages and crossing replay paths without tunneling. |
+| S21 | R38, R18–R19, R29, R32 | On iOS Safari and Android Chrome, play a rewind and cell puzzle using joystick, simultaneous Interact and Restart. Check portrait/landscape, safe areas, release/cancel, focus loss, resize, readable cues and static repository-path loading. |
+| S22 | R39, R14–R17, R30 | Every campaign room has edge doorways. Entry takes 0.3 seconds and ends fully inside. Tick zero and input begin afterward. Success locks at exit, later contradictions cannot undo it, walk-off clears the screen before advancement, and the final room completes once. Verify restart and refresh during both transitions and rewind across tick zero. |
+| S23 | R40, R11, R15, R17, R19, R21 | In Power Up, fill at the patch, leave exactly 100 distance-spaced prints, stop at zero, refill, and repeat with replays. Verify stationary/diagonal/clipped travel, rewind restoration, empty new live inventory of paint, and clean restart without changing puzzle outcomes. |
+| S24 | R03–R04, R20, R35, R37, R39, R41 | Re-author and verify a full intended solution for every retained campaign room at the new speed and with diagonal shortcuts and edge doorways. Preserve the one-replay then two-replay teaching order, item timing and safe crossing margins. Record route changes and unintended bypasses for correction during implementation/testing. |
+
+Detailed component and unit designs must trace S20–S24. Coding and the later unit → component → system verification run each begin when requested by the human under [AGENTS.md](AGENTS.md).
+
+## 11. Post Third Playtest system design
+
+### Campaign selection and numbering (R43, R45)
+
+Provide a responsive Levels grid accessible during play and after completion. Each tile shows its campaign number, title, and progress state. Display consecutive one-based numbers in campaign order in both the grid and the room HUD. Use stable room IDs for stored data. The human confirmed that clearing a room unlocks its immediate successor in campaign order. Level 1 and previously cleared rooms are also available in normal mode. Grid layout and orientation do not affect unlocks.
+
+Enable playtest access for this cycle. Tiles still indicate their normal locked or unlocked state, but any tile starts a fresh attempt with the regular entry animation. Opening or dismissing the grid preserves the current attempt and pauses gameplay while it is open. Selecting a tile replaces the attempt. Track the active checkpoint separately from cleared rooms so launching a locked room via playtest access does not mark it cleared or unlock its neighbors. Preserve automatic campaign advancement and refresh resume for playtest. In normal mode, advance automatically only if the successor is available. Keep path-scoped storage and recover from missing, corrupt, or denied storage. Preserve legacy room checkpoints for playtest resume without treating earlier rooms as proven clears.
+
+### Machine reach and rewind feedback (R44, R46)
+
+With empty hands, Space or Interact can activate when at least half of the controlled avatar's gameplay footprint is inside the avatar machine's visible box. Measure overlap by area, including diagonal corner approaches. Give the booth a persistent ready glow and show the interaction cue from the same predicate used to activate. Retain the held-cell restriction and action priorities for the avatar machine. Keep the exact eligible pose as the activation and rewind landing position, including edge activations. Frozen timeline failures retain their existing priority. Recorded terminal actions must remain valid at the new threshold.
+
+After a successful avatar rewind commits, apply one smooth 300 ms tint pulse to the entire room viewport over the restored scene. Keep input and simulation running. Fade smoothly up and down at low opacity so players can still see the room. Use a gentler peak for reduced motion. Skip the pulse on invalid actions and failed rewinds. A new rewind restarts the pulse. Restart and room changes clear it.
+
+### Paint, machine placement, and edge gaps (R42, R47, R49)
+
+Keep the visual paint in Power Up and add two more paint rooms. Use Return Route to make the route through the wall easier to see and Bridge Relay to show the approach and return paths. Keep paint outside transition corridors and machine boxes. Paint remains visual and follows the existing history rules.
+
+Vary the avatar machine placement in at least two rooms from its usual entry-side position. Author a recessed machine bay in Return Route that requires going around a wall and an approach beyond a bridge in Bridge Relay. Verify a legal first trip, rewind landing, repeat visits, and an intended solution with the new location. The Bridge Relay approach must have a legal return or escape route consistent with the collapsing bridge. Retain campaign IDs and the early teaching sequence. Adjust room-specific timing and hints when the route changes.
+
+Draw an actual perimeter wall with openings at the authored entry and exit. The openings remain open across the full wall depth. Use small markings on the wall beside them if needed for direction and recognition. Keep the internal triggers invisible on the floor. The entry and exit animations pass through the rendered openings. Preserve immediate success on reaching the exit, entrance timing, and the restriction against walking off-map outside those animations. Preserve all intended gates when cutting openings, including Timed Delivery's north exit.
+
+### Object-only time machine (R48)
+
+Place a distinct object booth in at least one puzzle. The live avatar uses Interact with a compatible held object in reach. Make accepted objects, availability, and the result readable before activation. The human confirmed that the booth sends the original item. Preserve its ID and type and maintain one authoritative location for it. Use one successful send per booth per attempt as the initial usage limit, with availability restored on restart. Stage the operation with timeline and item changes so a contradiction or rejected activation cannot partially consume the use or move the object.
+
+The human confirmed that the sender stays in the present and uses the avatar machine separately to retrieve the item. In the initial puzzle, the object booth sends a matching cell to a marked tray three room seconds before activation. It accepts the cell only if the sender carried it continuously from that earlier tick through the send and the tray was clear at the earlier tick. The send removes the cell from play immediately and displays its destination time. Walking to the avatar machine advances the present normally. Before the first retrieval rewind, the avatar machine shows whether its destination reaches the arrival time. A rewind that would land after that time is unavailable while the transfer is pending.
+
+When the avatar rewinds to or before the arrival, the transfer becomes part of the replayable attempt. At the arrival boundary the cell moves from the recorded sender's inventory to the tray under its original ID. The sender's path continues. On reaching the recorded send the past avatar confirms the already registered transfer without touching or duplicating the item. Before arrival the item can still be carried as recorded. Changing the sender's ownership or blocking the tray at arrival breaks the timeline with an item or tray highlight. Rewinding again can cross the arrival boundary and replay the transfer. It cannot replenish the booth's one send. Restart clears both the usage and the transfer.
+
+Add one teaching room after ordinary cell and avatar rewind mechanics have been introduced. Give the player a clear carry route long enough to satisfy the three-second condition and keep the booths close enough that an indicated rewind reaches the arrival with time to retrieve the cell. Use an item gate that cannot be solved by directly carrying the original cell to its socket. Provide a readable route after retrieval and room restart guidance if the player waits past the retrieval window.
+
+### Planned system verification
+
+| ID | Requirements | Observable pass condition |
+|---|---|---|
+| S25 | R42, R47 | Power Up, Return Route, and Bridge Relay show paint trails without affecting puzzles. Clear the revised machine rooms through their intended wall and bridge approaches, with repeat rewinds and no gate bypass. |
+| S26 | R43, R45, R30 | Keyboard and touch can open the numbered grid, resume an unchanged attempt, and launch a fresh selected room. Verify successor-only unlocks, normal and playtest access, persisted clears, legacy checkpoints, and denied storage. |
+| S27 | R44, R46, R11, R16 | Activate at the half-overlap threshold. Below the threshold the machine cue and action both stay inactive. Verify held cells, corner approaches, exact rewind landing, valid replay termination, and one smooth room pulse per committed rewind without a time pause. |
+| S28 | R48, R11, R16, R34 | Complete the teaching room via send, separate avatar rewind, and tray retrieval. Verify send leaves the current tick sequence and avatar intact, arrival is three seconds earlier, no duplicate exists, a late rewind is rejected, a repeat rewind replays arrival without replenishing the booth, and interrupted ownership or a blocked tray freezes with attribution. Restart restores the original room and usage. |
+| S29 | R49, R39, R14 | On desktop and touch layouts, verify visible wall gaps, aligned entry and walk-off, no visible trigger rectangles, and no unintended exits or gate bypasses. Clear all retained rooms. |

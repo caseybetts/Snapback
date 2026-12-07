@@ -1,3 +1,4 @@
+import { scaleRoom, scalePoint, scaleRect } from "./coordinates.js";
 import { shutterPhase } from "./puzzles.js";
 import { selectInteraction } from "./interactions.js";
 import { TICK_RATE, type AvatarPose, type CellLocation, type ObjectId, type Rect, type RoomDefinition, type RoomSnapshot,
@@ -15,6 +16,7 @@ export interface SceneCell { readonly id: ObjectId; readonly type: string; reado
 export interface SceneSocket { readonly id: ObjectId; readonly rect: Rect; readonly accepts: string; readonly occupiedBy?: ObjectId }
 
 export interface RenderScene {
+  readonly paintScale?: number;
   readonly room: RoomDefinition;
   readonly snapshot: RoomSnapshot;
   readonly viewport: Viewport;
@@ -33,6 +35,8 @@ export interface RenderScene {
   readonly status: string;
   readonly detail: string;
   readonly machineReady: boolean;
+  readonly objectBoothReady?: boolean;
+  readonly objectBoothUsed?: boolean;
   readonly interactionCue: string;
   readonly carryText: string;
   readonly rewindDuration: string;
@@ -68,22 +72,48 @@ function carriedType(room: RoomDefinition, cells: Readonly<Record<ObjectId, Cell
 
 function interactionCue(choice: InteractionChoice | undefined, room: RoomDefinition): string {
   if (!choice) return "";
-  if (choice.kind === "rewind") return `Space · rewind ${formatDuration(room.machine.rewindTicks)}`;
-  if (choice.kind === "pickup") return `Space · pick up ${room.cells.find(cell => cell.id === choice.itemId)?.type ?? "cell"}`;
-  if (choice.kind === "install") return `Space · install ${room.cells.find(cell => cell.id === choice.itemId)?.type ?? "cell"}`;
-  if (choice.kind === "drop") return `Space · drop ${room.cells.find(cell => cell.id === choice.itemId)?.type ?? "cell"}`;
+  if (choice.kind === "rewind") return `Space / Interact · rewind ${formatDuration(room.machine.rewindTicks)}`;
+  if (choice.kind === "send" && room.objectBooth) return `Space / Interact · send ${room.objectBooth.accepts} cell back ${formatDuration(room.objectBooth.rewindTicks)}`;
+  if (choice.kind === "pickup") return `Space / Interact · pick up ${room.cells.find(cell => cell.id === choice.itemId)?.type ?? "cell"}`;
+  if (choice.kind === "install") return `Space / Interact · install ${room.cells.find(cell => cell.id === choice.itemId)?.type ?? "cell"}`;
+  if (choice.kind === "drop") return `Space / Interact · drop ${room.cells.find(cell => cell.id === choice.itemId)?.type ?? "cell"}`;
   if (choice.kind === "hold") return choice.reason ?? "Step outside to drop or use the cell.";
-  return choice.reason ?? "Move near a cell or socket.";
+  return choice.kind === "none" ? choice.reason : "";
+}
+
+function selectViewInteraction(view: SessionView): InteractionChoice | undefined {
+  const live = view.avatars.find(avatar => avatar.role === "live");
+  if (view.mode !== "playing" || !live) return undefined;
+  return selectInteraction(view.room, view.snapshot.cells, live, {
+    tick: view.tick + 1, transfer: view.objectTransfer, sendIssue: () => view.objectSendIssue,
+  });
 }
 
 export function buildScene(view: SessionView, viewport: Viewport): RenderScene {
+  const scale = view.room.coordinateScale ?? 1;
+  if (scale === 1) return buildWorldScene(view, viewport);
+  const convertAvatar = (avatar: AvatarPose): AvatarPose => ({ ...avatar, position: scalePoint(avatar.position, 1 / scale) });
+  const convertSnapshot = (snapshot: RoomSnapshot): RoomSnapshot => ({ ...snapshot,
+    cells: Object.fromEntries(Object.entries(snapshot.cells).map(([id, location]) => [id,
+      location.kind === "ground" ? { ...location, position: scalePoint(location.position, 1 / scale) } : location])) });
+  const normalized: SessionView = { ...view, room: scaleRoom(view.room, 1 / scale),
+    avatars: view.avatars.map(convertAvatar), snapshot: convertSnapshot(view.snapshot),
+    failure: view.failure ? { ...view.failure, avatars: view.failure.avatars.map(convertAvatar),
+      snapshot: convertSnapshot(view.failure.snapshot), targetRect: view.failure.targetRect ? scaleRect(view.failure.targetRect, 1 / scale) : undefined } : undefined };
+  const interaction = selectViewInteraction(view);
+  return { ...buildWorldScene(normalized, viewport, interaction), paintScale: scale };
+}
+
+function buildWorldScene(view: SessionView, viewport: Viewport, selected?: InteractionChoice): RenderScene {
   const { room } = view;
   const { halfWidth, halfHeight } = room.movement;
   const live = view.avatars.find(avatar => avatar.role === "live");
   const playing = view.mode === "playing";
-  const interaction = playing && live ? selectInteraction(room, view.snapshot.cells, live) : undefined;
+  const interaction = selected ?? selectViewInteraction(view);
   const avatars = view.failure?.avatars ?? view.avatars;
   const status = {
+    entering: "Entering",
+    exiting: "Room cleared",
     playing: "Playing",
     "room-complete": "Room cleared",
     "game-complete": "Escaped",
@@ -97,18 +127,26 @@ export function buildScene(view: SessionView, viewport: Viewport): RenderScene {
     const actor = failure.affectedRole === "replay" ? `Replay ${failure.affectedId}` : "You";
     const blocker = failure.blockerKind === "avatar"
       ? (live?.id === failure.blockerId ? "the live avatar" : `replay ${failure.blockerId}`)
-      : failure.blockerKind === "item" ? `cell ${failure.blockerId}`
+      : failure.blockerKind === "item" ? (failure.blockerId === room.objectBooth?.id ? "the arrival tray" : `cell ${failure.blockerId}`)
       : failure.blockerKind === "socket" ? `socket ${failure.blockerId}`
       : `a ${failure.blockerKind}`;
     detail = failure.blockerKind === "item" || failure.blockerKind === "socket"
-      ? `${actor}'s recorded interaction with ${blocker} failed at ${formatTick(time)}. ${failure.reason ? `${failure.reason} ` : ""}Press R to retry.`
-      : `${actor} collided with ${blocker} at ${formatTick(time)}. Press R to retry.`;
+      ? `${actor}'s recorded interaction with ${blocker} failed at ${formatTick(time)}. ${failure.reason ? `${failure.reason} ` : ""}Press R or Restart to retry.`
+      : `${actor} collided with ${blocker} at ${formatTick(time)}. Press R or Restart to retry.`;
   } else if (view.diagnostic) {
-    detail = `${view.diagnostic.message} Press R to retry.`;
+    detail = `${view.diagnostic.message} Press R or Restart to retry.`;
   } else if (view.mode === "room-complete") {
     detail = "The next room is opening.";
   } else if (view.mode === "game-complete") {
-    detail = "You cleared every room. Press R to replay the final room.";
+    detail = !view.clearedRoomIds || view.clearedRoomIds.length === view.levelCount
+      ? "You cleared every room. Press R or Restart to replay the final room."
+      : "You cleared the final room. Open Levels to play other rooms.";
+  } else if (playing && view.objectTransfer?.phase === "pending") {
+    const arrival = view.objectTransfer.arrivalTick;
+    const latest = arrival + room.machine.rewindTicks;
+    detail = view.tick < latest
+      ? `Cell sent to the tray at ${formatTick(arrival)}. Use the avatar machine by ${formatTick(latest)} to retrieve it.`
+      : `The cell was sent to ${formatTick(arrival)}. The retrieval window has passed. Restart to try again.`;
   }
   return {
     room, snapshot: view.snapshot, viewport,
@@ -135,6 +173,7 @@ export function buildScene(view: SessionView, viewport: Viewport): RenderScene {
         return { id: cell.id, type: cell.type, kind: location.kind, x: socket ? (socket.rect.left + socket.rect.right) / 2 : 0,
           y: socket ? (socket.rect.top + socket.rect.bottom) / 2 : 0, socketId: location.socketId };
       }
+      if (location.kind === "in-transit") return { id: cell.id, type: cell.type, kind: location.kind, x: 0, y: 0 };
       const carrier = avatars.find(avatar => avatar.id === location.avatarId);
       return { id: cell.id, type: cell.type, kind: location.kind, x: carrier?.position.x ?? 0, y: carrier?.position.y ?? 0, avatarId: location.avatarId };
     }),
@@ -143,7 +182,8 @@ export function buildScene(view: SessionView, viewport: Viewport): RenderScene {
     mode: view.mode, title: room.title, level: `Room ${view.levelIndex + 1} of ${view.levelCount}`,
     hint: playing ? room.hint : "", status, detail,
     machineReady: playing && !!live && interaction?.kind === "rewind",
-    interactionCue: interactionCue(interaction, room),
+    objectBoothReady: interaction?.kind === "send", objectBoothUsed: !!view.objectTransfer,
+    interactionCue: interactionCue(interaction, room) || view.interactionNotice || "",
     carryText: playing ? carriedType(room, view.snapshot.cells, live) : "",
     rewindDuration: formatDuration(room.machine.rewindTicks),
     replayCount: String(avatars.filter(avatar => avatar.role === "replay").length),
@@ -165,6 +205,26 @@ function drawRect(ctx: CanvasRenderingContext2D, rect: Rect, fill: string, strok
   ctx.fillStyle = fill;
   ctx.fill();
   if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 12; ctx.stroke(); }
+}
+
+function drawObjectBooth(ctx: CanvasRenderingContext2D, scene: RenderScene, cssScale: number): void {
+  const booth = scene.room.objectBooth;
+  if (!booth) return;
+  const { rect, output } = booth;
+  const accent = scene.objectBoothUsed ? "#ac9e8b" : scene.objectBoothReady ? "#fff5b5" : "#ffd77b";
+  drawRect(ctx, rect, scene.objectBoothReady ? "#77551f" : "#413122", accent);
+  const tray = { left: output.x - 56, right: output.x + 56, top: output.y - 56, bottom: output.y + 56 };
+  drawRect(ctx, tray, "#282538", "#ffd77b");
+  ctx.save();
+  ctx.fillStyle = accent;
+  ctx.font = `bold ${Math.max(36, 10 / cssScale)}px ui-monospace, monospace`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(scene.objectBoothUsed ? "SENT" : "SEND",
+    (rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2, rect.right - rect.left - 24);
+  ctx.textBaseline = "top";
+  ctx.fillText("TRAY", output.x, tray.bottom + 14);
+  ctx.restore();
 }
 
 function typeColor(type: string): string {
@@ -189,18 +249,24 @@ function drawCell(ctx: CanvasRenderingContext2D, cell: SceneCell, x = cell.x, y 
   ctx.fillText(cell.type, x, y + size / 2 + 5, 220);
 }
 
-function drawMachineDuration(ctx: CanvasRenderingContext2D, booth: Rect, duration: string): void {
-  const left = booth.left + 12, right = booth.right - 12;
+function drawMachineDuration(ctx: CanvasRenderingContext2D, booth: Rect, duration: string, cssScale: number): void {
+  const minimumFont = 12 / Math.max(cssScale, .001);
+  ctx.font = `900 ${minimumFont}px ui-monospace, monospace`;
+  const measuredWidth = ctx.measureText(duration).width;
+  const labelWidth = Math.max(booth.right - booth.left - 24,
+    (Number.isFinite(measuredWidth) ? measuredWidth : duration.length * minimumFont * .65) + 16);
+  const center = (booth.left + booth.right) / 2;
+  const left = center - labelWidth / 2, right = center + labelWidth / 2;
   const top = booth.top + 12;
-  const width = right - left, height = Math.min(110, (booth.bottom - booth.top) * .30);
+  const width = right - left, height = Math.max(minimumFont * 1.35, Math.min(110, (booth.bottom - booth.top) * .30));
   if (width <= 16 || height <= 0) return;
   const x = (left + right) / 2, y = top + height / 2;
   roundedRect(ctx, left, top, width, height, 18); ctx.fillStyle = "#120c20"; ctx.fill();
   ctx.strokeStyle = "#f0d8ff"; ctx.lineWidth = 9; ctx.stroke();
-  let fontSize = Math.min(96, height * .9);
+  let fontSize = Math.max(minimumFont, Math.min(96, height * .9));
   ctx.font = `900 ${fontSize}px ui-monospace, monospace`;
-  while (ctx.measureText(duration).width > width - 16 && fontSize > 20) {
-    fontSize -= 2; ctx.font = `900 ${fontSize}px ui-monospace, monospace`;
+  while (ctx.measureText(duration).width > width - 16 && fontSize > minimumFont) {
+    fontSize = Math.max(minimumFont, fontSize - 2); ctx.font = `900 ${fontSize}px ui-monospace, monospace`;
   }
   ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillText(duration, x, y, width - 16);
@@ -236,7 +302,7 @@ function drawAvatar(ctx: CanvasRenderingContext2D, avatar: SceneAvatar, live: bo
   ctx.restore();
 }
 
-export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, scene: RenderScene, scale: number, art?: HTMLImageElement): void {
+export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, scene: RenderScene, scale: number, art?: HTMLImageElement, pulseOpacity = 0): void {
   const dpr = scene.viewport.pixelRatio ?? 1;
   const pxWidth = scene.viewport.width * dpr;
   const pxHeight = scene.viewport.height * dpr;
@@ -264,8 +330,6 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
     ctx.fillStyle = "rgba(5,19,31,.46)"; ctx.fillRect(bounds.left, bounds.top, roomW, roomH);
   }
   // Subtle lab floor traces and instrument glyphs keep the play field legible.
-  ctx.strokeStyle = "rgba(87,190,195,.09)"; ctx.lineWidth = 8;
-  ctx.strokeRect(bounds.left + 44, bounds.top + 44, roomW - 88, roomH - 88);
   ctx.fillStyle = "rgba(117,226,217,.15)";
   for (let i = 0; i < 4; i++) {
     const x = bounds.left + 100 + i * 82;
@@ -276,7 +340,20 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
   const tile = 256;
   for (let x = bounds.left; x <= bounds.right; x += tile) { ctx.beginPath(); ctx.moveTo(x, bounds.top); ctx.lineTo(x, bounds.bottom); ctx.stroke(); }
   for (let y = bounds.top; y <= bounds.bottom; y += tile) { ctx.beginPath(); ctx.moveTo(bounds.left, y); ctx.lineTo(bounds.right, y); ctx.stroke(); }
-  for (const wall of scene.room.walls) drawRect(ctx, wall.rect, wall.id.startsWith("boundary") ? "#253d50" : "#345369", "#52758c");
+  for (const patch of scene.room.paintPatches ?? []) {
+    drawRect(ctx, patch.rect, "#ffcc3977", "#ffe477");
+    ctx.fillStyle = "#fff2b5"; ctx.font = "bold 35px ui-monospace, monospace"; ctx.textAlign = "center";
+    ctx.fillText("WET", (patch.rect.left + patch.rect.right) / 2, (patch.rect.top + patch.rect.bottom) / 2);
+  }
+  const batches = [];
+  for (let batch = scene.snapshot.paintMarks; batch; batch = batch.previous) batches.push(batch);
+  for (const batch of batches.reverse()) for (const mark of batch.marks) {
+    ctx.save(); ctx.translate(mark.position.x / (scene.paintScale ?? 1), mark.position.y / (scene.paintScale ?? 1));
+    ctx.rotate(mark.angle); ctx.fillStyle = "#ffde70";
+    ctx.beginPath(); ctx.ellipse(0, mark.rightFoot ? 18 : -18, 18, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+  drawRoomPerimeter(ctx, scene.room);
+  for (const wall of scene.room.walls.filter(wall => !wall.id.startsWith("boundary-"))) drawRect(ctx, wall.rect, "#345369", "#52758c");
   for (const passage of scene.passages) {
     drawRect(ctx, passage.rect, "#102b38", "#69d9cd");
     const cx = (passage.rect.left + passage.rect.right) / 2, cy = (passage.rect.top + passage.rect.bottom) / 2;
@@ -351,14 +428,12 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
     ctx.fillStyle = "#f4edff"; ctx.font = "bold 32px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(occupied ? "FILLED" : socket.accepts.toUpperCase(), cx, cy, socket.rect.right - socket.rect.left - 28); ctx.restore();
   }
-  const exit = scene.room.exit.rect;
-  drawRect(ctx, exit, "#6b592b", "#f5d879");
-  ctx.fillStyle = "#ffed9e"; ctx.fillRect(exit.left + 30, exit.top + 30, 22, exit.bottom - exit.top - 60);
-  ctx.fillRect(exit.right - 52, exit.top + 30, 22, exit.bottom - exit.top - 60);
-  ctx.fillStyle = "#fff4bd"; ctx.font = "bold 52px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText("EXIT", (exit.left + exit.right) / 2, (exit.top + exit.bottom) / 2);
+  drawObjectBooth(ctx, scene, unitScale / dpr);
   const booth = scene.room.machine.rect, bx = (booth.left + booth.right) / 2;
-  drawRect(ctx, booth, "#39265b", "#d6a7ff");
+  if (scene.machineReady) {
+    ctx.save(); ctx.shadowColor = "#cf9bff"; ctx.shadowBlur = 150;
+    drawRect(ctx, booth, "#64458e", "#f0d0ff"); ctx.restore();
+  } else drawRect(ctx, booth, "#39265b", "#d6a7ff");
   ctx.strokeStyle = "#a77bd5"; ctx.lineWidth = 18;
   ctx.beginPath(); ctx.moveTo(booth.left + 32, booth.bottom - 28); ctx.lineTo(booth.left + 32, booth.top + 66); ctx.quadraticCurveTo(bx, booth.top - 12, booth.right - 32, booth.top + 66); ctx.lineTo(booth.right - 32, booth.bottom - 28); ctx.stroke();
   ctx.fillStyle = "rgba(144,103,200,.26)"; ctx.fillRect(booth.left + 52, booth.top + 76, booth.right - booth.left - 104, booth.bottom - booth.top - 126);
@@ -367,12 +442,13 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
   const live = scene.avatars.find(a => a.role === "live");
   if (live) drawAvatar(ctx, live, true, fail?.affectedId === live.id);
   for (const cell of scene.cells) {
+    if (cell.kind === "in-transit") continue;
     if (cell.kind === "carried") {
       const carrier = scene.avatars.find(avatar => avatar.id === cell.avatarId);
       drawCell(ctx, cell, carrier ? carrier.x + carrier.halfWidth - 10 : cell.x, carrier ? carrier.y - carrier.halfHeight + 8 : cell.y);
     } else drawCell(ctx, cell);
   }
-  drawMachineDuration(ctx, booth, scene.rewindDuration);
+  drawMachineDuration(ctx, booth, scene.rewindDuration, unitScale / dpr);
   if (fail) {
     const affected = scene.avatars.find(a => a.id === fail.affectedId);
     const blockerAvatar = fail.blockerKind === "avatar" ? scene.avatars.find(a => a.id === fail.blockerId) : undefined;
@@ -392,9 +468,48 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
     } else drawRect(ctx, { left: blockerAvatar.x - blockerAvatar.halfWidth - 26, right: blockerAvatar.x + blockerAvatar.halfWidth + 26, top: blockerAvatar.y - blockerAvatar.halfHeight - 26, bottom: blockerAvatar.y + blockerAvatar.halfHeight + 26 }, "rgba(255,62,94,.12)", "#ff526f");
     if (fail.targetRect) drawRect(ctx, fail.targetRect, "rgba(255,215,96,.16)", "#ffd760");
   }
+  const tint = Math.max(0, Math.min(1, pulseOpacity));
+  if (tint > 0) { ctx.fillStyle = `rgba(171, 220, 255, ${tint})`; ctx.fillRect(bounds.left, bounds.top, roomW, roomH); }
   ctx.restore();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   renderHud(hud.ownerDocument, scene);
+}
+
+function drawRoomPerimeter(ctx: CanvasRenderingContext2D, room: RoomDefinition): void {
+  const b = room.bounds;
+  const depth = Math.min(48, room.movement.halfWidth, room.movement.halfHeight);
+  const trim = Math.min(9, depth / 3);
+  const doors = [room.entryDoor, room.exitDoor].filter((door): door is NonNullable<typeof door> => !!door);
+  const drawSpans = (
+    start: number, end: number, intervals: readonly (readonly [number, number])[],
+    rect: (a: number, z: number, inset: number, width: number) => Rect,
+  ): void => {
+    const drawSpan = (a: number, z: number): void => {
+      const fill = (r: Rect, color: string): void => {
+        ctx.fillStyle = color;
+        ctx.fillRect(r.left, r.top, r.right - r.left, r.bottom - r.top);
+      };
+      fill(rect(a, z, 0, depth), "#253d50");
+      fill(rect(a, z, depth - trim, trim), "#52758c");
+    };
+    let cursor = start;
+    for (const [a, z] of intervals.slice().sort((x, y) => x[0] - y[0])) {
+      const left = Math.max(start, a), right = Math.min(end, z);
+      if (left > cursor) drawSpan(cursor, left);
+      cursor = Math.max(cursor, right);
+    }
+    if (cursor < end) drawSpan(cursor, end);
+  };
+  const alongX = (door: NonNullable<typeof doors[number]>) => [door.rect.left, door.rect.right] as const;
+  const alongY = (door: NonNullable<typeof doors[number]>) => [door.rect.top, door.rect.bottom] as const;
+  drawSpans(b.left, b.right, doors.filter(d => d.inward === "south").map(alongX),
+    (a, z, inset, width) => ({ left: a, right: z, top: b.top + inset, bottom: b.top + inset + width }));
+  drawSpans(b.left, b.right, doors.filter(d => d.inward === "north").map(alongX),
+    (a, z, inset, width) => ({ left: a, right: z, top: b.bottom - inset - width, bottom: b.bottom - inset }));
+  drawSpans(b.top, b.bottom, doors.filter(d => d.inward === "east").map(alongY),
+    (a, z, inset, width) => ({ left: b.left + inset, right: b.left + inset + width, top: a, bottom: z }));
+  drawSpans(b.top, b.bottom, doors.filter(d => d.inward === "west").map(alongY),
+    (a, z, inset, width) => ({ left: b.right - inset - width, right: b.right - inset, top: a, bottom: z }));
 }
 
 function renderHud(document: Document, scene: RenderScene): void {
@@ -402,7 +517,7 @@ function renderHud(document: Document, scene: RenderScene): void {
     "room-title": scene.title,
     "level-label": scene.level,
     "game-status": scene.status,
-    "machine-ready": scene.mode !== "playing" ? "Press R to retry." : scene.interactionCue,
+    "machine-ready": scene.mode === "entering" ? "Entering the room..." : scene.mode === "exiting" ? "Leaving the room..." : scene.mode !== "playing" ? "Press R or Restart to retry." : scene.interactionCue,
     "rewind-duration": scene.rewindDuration,
     "replay-count": scene.replayCount,
     "countdown": scene.countdown,

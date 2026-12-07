@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { installHost } from '../dist/js/host.js';
 import { KeyboardInput } from '../dist/js/input.js';
 import { buildScene, formatTick, renderFrame } from '../dist/js/presentation.js';
-import { firstRoom, loadLevelPack } from '../dist/js/levels.js';
-import { levelAsset } from '../dist/js/rooms.js';
+import { firstRoom, loadLevelPack } from '../scripts/baseline-fixtures.mjs';
+import { levelAsset } from '../scripts/baseline-fixtures.mjs';
 import { createSession } from '../dist/js/session.js';
 
 function browserHarness() {
@@ -22,7 +22,7 @@ function browserHarness() {
   const elements = new Map();
   const ownerDocument = { getElementById(id) {
     if (!elements.has(id)) elements.set(id, {
-      textContent: '', hidden: false, attributes: {},
+      textContent: '', hidden: false, attributes: {}, addEventListener() {}, removeEventListener() {}, style: { setProperty() {} },
       setAttribute(name, value) { this.attributes[name] = value; },
     });
     return elements.get(id);
@@ -34,6 +34,7 @@ function browserHarness() {
   };
   const hud = { ownerDocument, textContent: '' };
   const windowStub = {
+    location: { href: 'http://127.0.0.1/Snapback/' },
     devicePixelRatio: 1,
     addEventListener(type, fn) { const list = listeners.get(type) ?? new Set(); list.add(fn); listeners.set(type, list); },
     removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
@@ -232,12 +233,12 @@ test('U01.2 same-timestamp input keeps delivery order and late input takes the n
     input.enqueueHostEvent(input.captureKey({ code, type, repeat: false }, timestampUs));
   key('ArrowUp', 'keydown', 16_000);
   key('ArrowRight', 'keydown', 16_000);
-  assert.equal(input.commandForStep(1).direction, 'east');
+  assert.equal(input.commandForStep(1).direction, 'north-east');
   key('ArrowRight', 'keyup', 12_000);
   assert.equal(input.commandForStep(2).direction, 'north');
 });
 
-test('U02.1 capture ignores unknown keys, repeats and duplicate downs; latest held arrow wins', () => {
+test('U02.1 capture ignores unknown keys, repeats and duplicate downs; perpendicular held arrows combine', () => {
   const input = new KeyboardInput();
   let prevented = 0;
   const event = (code, type = 'keydown', repeat = false) => ({ code, type, repeat, preventDefault() { prevented++; } });
@@ -248,7 +249,7 @@ test('U02.1 capture ignores unknown keys, repeats and duplicate downs; latest he
   assert.equal(input.captureKey(event('ArrowRight'), 2), null);
   input.enqueueHostEvent(right);
   input.enqueueHostEvent(input.captureKey(event('ArrowUp'), 3));
-  assert.deepEqual(input.commandForStep(1), { direction: 'north', actionPressed: false });
+  assert.deepEqual(input.commandForStep(1), { direction: 'north-east', actionPressed: false });
   input.enqueueHostEvent(input.captureKey(event('ArrowUp', 'keyup'), 4));
   assert.deepEqual(input.commandForStep(2), { direction: 'east', actionPressed: false });
   input.enqueueHostEvent(input.captureKey(event('ArrowRight', 'keyup'), 5));
@@ -316,10 +317,10 @@ test('U10.1 frozen failure scene identifies the affected actor and blocker', () 
 
 test('U10.1 completion HUD reports the actual size of a one-room level pack', () => {
   const view = sessionFixture().readView();
-  const scene = buildScene({ ...view, mode: 'game-complete', levelCount: 1 }, { width: 720, height: 480 });
+  const scene = buildScene({ ...view, mode: 'game-complete', levelCount: 1, clearedRoomIds: [view.room.id] }, { width: 720, height: 480 });
   assert.equal(scene.status, 'Escaped');
   assert.equal(scene.level, 'Room 1 of 1');
-  assert.equal(scene.detail, 'You cleared every room. Press R to replay the final room.');
+  assert.equal(scene.detail, 'You cleared every room. Press R or Restart to replay the final room.');
 });
 
 test('U10.2 renderer scales integer geometry and writes only text HUD fields', () => {

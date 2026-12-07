@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadLevelPack } from "../dist/js/levels.js";
+import { loadLevelPack } from "../scripts/baseline-fixtures.mjs";
 import { buildScene } from "../dist/js/presentation.js";
 import { createSession } from "../dist/js/session.js";
 

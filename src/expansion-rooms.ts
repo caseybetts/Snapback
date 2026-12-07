@@ -1,12 +1,12 @@
 import type { RoomAsset } from "./levels.js";
 import type { Rect, Vec2 } from "./types.js";
 
-// Rooms 11–20 use the same 256-unit authoring grid and 12-unit campaign speed.
+// Rooms 11–20 use the same 256-unit authoring grid and 18-unit campaign speed.
 const unitsPerTile = 256;
 const point = (x: number, y: number): Vec2 => ({ x: x * unitsPerTile, y: y * unitsPerTile });
 const area = (l: number, t: number, rr: number, b: number): Rect => ({ left: l * unitsPerTile, top: t * unitsPerTile, right: rr * unitsPerTile, bottom: b * unitsPerTile });
 const square = (x: number, y: number): Rect => area(x - .5, y - .5, x + .5, y + .5);
-const move = { speed: 12, halfWidth: 64, halfHeight: 64, pairInset: 16 };
+const move = { speed: 18, halfWidth: 64, halfHeight: 64, pairInset: 16 };
 const frame = (id: string, title: string, hint: string, w = 20, h = 12) => ({
   id, title, hint, bounds: area(0, 0, w, h), entry: point(2, 5), machine: { id: "machine", rect: square(2, 8), activationCenter: point(2, 8), rewindSeconds: 12 },
   exit: { id: "exit", rect: square(w - 2, 5) }, movement: move,
@@ -29,6 +29,37 @@ const powerUp: RoomAsset = {
   ],
   doors: [gate("socket-gate", 10, 4, 11, 6)], plates: [], relays: [], bridges: [], shutters: [],
   cells: [cell("amber-cell", "amber", 4, 5)], sockets: [socket("amber-socket", 8.5, 5, "amber", "socket-gate")], movement: move,
+};
+
+// The one-way passages make the original cell's direct route to the receiver
+// impossible: it leaves the source wing through the west-only return.
+const objectTimeMachine: RoomAsset = {
+  ...frame("object-time-machine", "Object Time Machine",
+    "Cross the upper bridge and take the southbound passage to find the amber cell. Carry it west through the lower lane for at least three seconds, then send it at the booth. Rewind to the displayed arrival, share the upper bridge with your replay, and wait beside the tray. Retrieve the cell and install it to open the exit. Restart if you miss the arrival.", 22, 14),
+  entry: point(2, 5),
+  machine: { id: "machine", rect: square(5, 9), activationCenter: point(5, 9), rewindSeconds: 11 },
+  exit: { id: "exit", rect: square(20, 3) },
+  walls: [
+    wall("bridge-north", 9, 0, 10, 3),
+    wall("bridge-middle", 9, 7, 10, 8),
+    wall("bridge-south", 9, 9, 10, 14),
+    wall("receiver-source-divider-west", 10, 6, 14.5, 7),
+    wall("receiver-source-divider-east", 15.5, 6, 22, 7),
+    wall("source-west-wall-north", 9, 10, 10, 11),
+    wall("exit-top", 18, 0, 19, 2),
+    wall("exit-middle", 18, 4, 19, 7),
+    wall("exit-bottom", 18, 7, 19, 14),
+  ],
+  doors: [gate("amber-gate", 18, 2, 19, 4)],
+  plates: [],
+  passages: [
+    { id: "westbound-return", rect: area(9, 8, 10, 9), allowedDirection: "west" },
+    { id: "southbound-source", rect: area(14.5, 6, 15.5, 7), allowedDirection: "south" },
+  ],
+  bridges: [{ id: "receiver-bridge", rect: area(9, 3, 10, 7) }],
+  cells: [cell("amber-cell", "amber", 17, 10)],
+  objectBooth: { id: "object-booth", rect: square(3, 11), accepts: "amber", output: point(14, 3), rewindTicks: 180 },
+  sockets: [socket("amber-socket", 16, 3, "amber", "amber-gate")],
 };
 
 const matching: RoomAsset = {
@@ -120,7 +151,7 @@ const timedDelivery: RoomAsset = {
 };
 
 const bridgeRelay: RoomAsset = {
-  ...frame("bridge-relay", "Bridge Relay", "Deliver the cell across the bridge and hold the far plate. Take the westbound return and rewind. Wait on the other bridge lane until your replay reaches the span.", 20, 12),
+  ...frame("bridge-relay", "Bridge Relay", "Deliver the cell across the bridge and hold the far plate. The avatar machine is beyond the span; use the lower westbound lane to escape if the bridge collapses.", 20, 12),
   walls: [
     wall("bridge-north", 9, 0, 10, 3),
     wall("bridge-south", 9, 7, 10, 8),
@@ -130,10 +161,14 @@ const bridgeRelay: RoomAsset = {
     wall("plate-divider-north", 16, 0, 17, 4),
     wall("plate-divider-south", 16, 6, 17, 12),
   ],
-  entry: point(2, 5), machine: {id: "machine", rect: square(2, 8), activationCenter: point(2, 8), rewindSeconds: 22},
+  entry: point(2, 5), machine: {id: "machine", rect: square(14, 10), activationCenter: point(14, 10), rewindSeconds: 10},
   doors: [gate("socket-gate", 12, 4, 13, 6), gate("plate-gate", 16, 4, 17, 6)],
   plates: [{id: "far-plate", rect: square(14, 2), doorId: "plate-gate"}], cells: [cell("bridge-cell", "amber", 4, 5)], sockets: [socket("far-socket", 11, 8, "amber", "socket-gate")],
-  bridges: [{id: "shared-bridge", rect: area(9, 3, 10, 7)}], passages: [{id: "westbound-return", rect: area(9, 8, 10, 9), allowedDirection: "west"}], relays: [], shutters: [], movement: move,
+  bridges: [{id: "shared-bridge", rect: area(9, 3, 10, 7)}], passages: [{id: "westbound-return", rect: area(9, 8, 10, 9), allowedDirection: "west"}], relays: [], shutters: [],
+  paintPatches: [
+    { id: "bridge-approach", rect: area(7, 5.375, 9, 5.8125) },
+    { id: "lower-return", rect: area(7, 8.125, 9, 8.5) },
+  ], movement: move,
 };
 
 const twoDeliveries: RoomAsset = {
@@ -196,4 +231,4 @@ const lastLight: RoomAsset = {
   passages: [{id: "courier-eastbound", rect: area(4, 2.5, 5, 3.5), allowedDirection: "east"}, {id: "courier-eastbound-lower", rect: area(4, 5.5, 5, 6.5), allowedDirection: "east"}, {id: "courier-westbound", rect: area(4, 8.5, 5, 9.5), allowedDirection: "west"}], relays: [], bridges: [], movement: move,
 };
 
-export const expansionRooms: readonly RoomAsset[] = [powerUp, matching, handoff, returnService, powerPressure, timedDelivery, bridgeRelay, twoDeliveries, keepClear, lastLight];
+export const expansionRooms: readonly RoomAsset[] = [powerUp, objectTimeMachine, matching, handoff, returnService, powerPressure, timedDelivery, bridgeRelay, twoDeliveries, keepClear, lastLight];

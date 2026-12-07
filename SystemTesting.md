@@ -1,5 +1,66 @@
 # Snapback system testing report
 
+## Post Third Playtest system run (R42–R49)
+
+**Run date** December 7, 2026
+
+**Result** 16 passed, 0 failed, 0 skipped across two invocations. The full browser and regression run passed 15 checks. The additional S28 repeat rewind passed separately. The build, 172 unit checks, and 52 component checks passed. The browser run used Chrome/158.0.8127.108 with the shipped entry page served beneath /Snapback/.
+
+| Check | Result |
+|---|---|
+| S25 | All 21 production rooms cleared in Chrome with trusted key events. Power Up, Return Route and Bridge Relay displayed wet paint and left visible tracks. The two relocated machine routes used their replay gates. |
+| S26 | Keyboard and touch opened the numbered grid. Normal mode kept locked tiles disabled and a clear unlocked only its immediate successor. Playtest access opened a locked room without adding a clear. The modal paused movement. Legacy migration, saved progress, prefix isolation, malformed records, and denied storage passed. |
+| S27 | The rewind cue and ready state agreed just below and above half overlap. A successful rewind pulsed over the whole room while the simulation kept stepping. Chrome also rendered the lower peak with reduced motion enabled. |
+| S28 | Trusted keyboard commands sent, recovered and installed the cell in Object Time Machine. The separate command-driven check replayed arrival and the original send receipt after a second avatar rewind and retained one cell and the consumed budget. Component checks verified exact arrival, late rejection, blocked-tray failure and restart. |
+| S29 | Perimeter wall fills stopped at every doorway interval, including Timed Delivery's north exit. No old exit label was drawn. Success and clear persistence occurred before walk-off, and the active room changed after the transition. |
+
+The process sandbox blocked headless Chrome from starting. The authorized browser run exposed a fixture assumption that a replay would already be visible after a rewind to negative time. The corrected check uses the pre-entry countdown and confirms the room keeps stepping during the pulse. After correction the full browser run passed. Portrait and landscape Chrome captures showed the playable floor and controls without overlap.
+
+Run `node --test --test-isolation=none --test-reporter=tap system-tests/*.system.mjs` after the unit and component suites pass. Start the local static server and point SNAPBACK_TEST_URL at that server for delivery checks. The [browser harness](system-tests/postdemo-browser.system.mjs) starts its own repository path mount. The [repeat rewind check](system-tests/third-playtest.system.mjs) can also run on its own without Chrome.
+
+Physical iOS Safari and Android Chrome checks and human assessment of timing, readability and puzzle difficulty remain for playtesting.
+
+## Post Second Playtest system run (R36–R41)
+
+**Run date** December 7, 2026
+
+**Automated result** 15 passed, 0 failed, 0 skipped. The final run followed successful reruns of all 166 unit and 46 component checks. Build passed on Node.js 26.13.0. Browser execution used Chrome/158.0.8127.108.
+
+| Coverage | Result and evidence |
+|---|---|
+| S20 movement and input | Trusted browser WASD and mixed WASD/arrow diagonal input move the live avatar. Unit and component checks cover exact 18-unit cardinal displacement, normalized diagonals, key aliases, opposing input, walls, passages and swept avatar contact. |
+| S21 mobile and static delivery | The shipped entry page runs beneath /Snapback/ with the complete relative module/art graph. Chrome touch emulation at 390 × 844 and 844 × 390 verifies visible controls outside the room, at least 48-pixel targets, joystick movement, simultaneous movement/pickup, release stopping movement, inventory retention on rotation and touch Restart. Portrait and landscape screenshots were inspected. |
+| S22 edge transitions and checkpoints | All 20 rooms reach their edge exit using trusted key events. Success freezes the room during walk-off, checkpoint advancement waits for the successor, the final room shows Escaped, and reload starts a fresh attempt in the saved room. Prefix isolation, unknown/malformed checkpoints, denied storage and missing artwork are exercised. Lower-level checks cover tick-zero entry, hidden-time suspension and stale animation callbacks. |
+| S23 paint | Current Power Up browser play visibly leaves footprints and supports item pickup. Unit/component checks verify 100 prints to depletion, distance spacing, refill, diagonal travel, immutable history, retiring owners, rewind cleanup and restart. |
+| S24 campaign | Each current production room clears in a command-driven route check and again through the shipped browser host. Routes preserve the earlier authored paths/waits while adapting commands to the new speed and edge doorways. The 20-room order and all installed-cell outcomes pass. |
+| Earlier timeline regressions | Fault, replay and exact historic route cases use explicit first-playtest content fixtures with the production runtime. They retain earlier wall/door/pair contradictions, grazing, pre-entry births and rewind checks. |
+
+### Issues fixed during this cycle
+
+- Timed Delivery's generic east-edge corridor opened an unintended crossing through its shutter divider. Its exit now leads north from the powered hub, retaining the socket gate.
+- The final walk-off acknowledgment updated session mode before updating the HUD. The host now redraws that finishing frame, with a component regression check.
+- Browser measurements found duration labels as small as 5.9 CSS pixels of glyph ink. Labels now use a minimum 12 CSS pixel font with a backing that can extend beyond the booth. System checks assert the rendered font size. Screenshot review also led to matching the portrait canvas to the room aspect ratio and allocating more landscape room height.
+- Older test DOM stubs needed pointer event/style methods and Canvas text measurement. Fixture expectations now account for diagonal movement, touch wording and entry animation.
+
+The process sandbox initially blocked Chromium with spawn EPERM. The authorized headless run succeeded. Unit and component phases passed before system testing, and were repeated after affected runtime changes.
+
+### Remaining human verification
+
+Physical iOS Safari and Android Chrome devices were unavailable. Chrome mobile emulation supplies browser evidence for touch and layout, while real-device behavior, puzzle difficulty, diagonal shortcuts and overall feel still require the human playtest. Automated routes deliberately retain authored waits, so their success does not establish difficulty at uninterrupted full speed.
+
+### Reproduce this cycle
+
+Run these phases in order. Start `node scripts/serve.mjs` in another terminal before the system phase. Set SNAPBACK_TEST_URL if using another local port.
+
+~~~sh
+npm run build
+node --test --test-isolation=none --test-reporter=tap tests/*.test.mjs
+node --test --test-isolation=none --test-reporter=tap component-tests/*.component.mjs
+node --test --test-isolation=none --test-reporter=tap system-tests/*.system.mjs
+~~~
+
+The browser system harness starts its own /Snapback/ and /other-prefix/ mounts, creates and cleans up its temporary browser profile, and writes mobile screenshots to the OS temporary directory by default. SNAPBACK_CHROMIUM_PATH and SNAPBACK_CAPTURE_DIR can override the browser executable and screenshot destination.
+
 **Run date** November 29, 2026  
 **Technical result** All eight system scenarios passed their functional checks. All 12 automated system tests passed.  
 **Issues found** One first-time usability issue. The technical checks found no functional defects.  
@@ -128,3 +189,38 @@ The new browser suite starts its own repository-path server and Chromium profile
 ### Playtest startup regression
 
 The existing local server on port 4173 served the current JavaScript but returned HTTP 404 for `assets/lab-floor.png`. The PNG was present in the build, and a fresh instance of the current server returned HTTP 200 with `image/png`. Startup now proceeds with a plain floor while the texture loads or if the request fails. Chromium cleared all ten rooms with the complete package, then reloaded The Crossing and accepted keyboard movement to the time machine with the texture deliberately returning HTTP 404. All 33 component checks and the four targeted browser unit checks also passed. [System browser suite](system-tests/postdemo-browser.system.mjs)
+
+## Post First Playtest system run (R30–R35)
+
+**Run date** November 29, 2026
+
+**Automated result** 15 passed, 0 failed, 0 skipped after 135 unit and 39 component checks passed.
+
+**Environment** Windows, Node.js 26.13.0, Chrome 158.0.8127.37 at 1280 × 800 and 960 × 800. The production build was served from local project paths. Chromium dispatched trusted keyboard events with a controlled frame clock. The system review included full-size captures of Handoff and Bridge Relay.
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| S14 Checkpoint and restart | Pass | Advanced to Power Up and refreshed with a carried cell, then separately refreshed with an active replay. Both started a clean Power Up attempt. R cleared a frozen Handoff attempt and kept the room. Closing and reopening the tab after completing Last Light started a clean Last Light attempt in the same browser profile. An unknown room ID and malformed JSON fell back to The Crossing. Storage denied on access still allowed keyboard play. |
+| S15 Machine duration and sidebar | Readability failed. Duration and sidebar functional checks passed. | Canvas displayed all ten distinct time values. The label remained visible with the live avatar inside and with a replay nearby. A 12-second activation at tick 64 landed at tick −656 and showed a 10.93-second countdown. The Destination row was absent. See SYS-03 for measured size and visual review. |
+| S16 Space and room reset | Pass | Trusted keyboard input picked up, dropped, retrieved and installed a cell. The cue matched each action and held Space caused no second action. A carried cell prevented activation inside the machine. Empty hands allowed rewind and R restored the room. |
+| S17 Replay and object state | Pass | Keyboard routes cleared a socket room and a replay-to-live handoff. A Handoff replay accepted the same cell after a 12-unit relocation within reach. Retaining that cell instead froze at 2.67 s and identified Replay 1 and the exchange cell. The campaign and exact component fixtures covered restoration before mission start, a carried cell at positive time, and a latched socket at positive time. |
+| S18 Campaign and room review | All rooms solvable. Two design findings. | Trusted keyboard input cleared all 20 rooms in order, and Last Light ended with Escaped. The [room evidence](UnitTesting.md#post-first-playtest-unit-run-r30r35) records routes, blockers and alternate timings. The visual review found no exchange marker in Handoff. The reference Last Light route exercises a shutter wait, and the earlier crossing also succeeds. Independent first-time player feedback on clarity and difficulty was outside this run. |
+| S19 Repository path and isolation | Pass | Chromium requested the complete package under `/Snapback/`, progressed and resumed there. Opening `/other-prefix/` on the same origin started its own checkpoint and left the Snapback checkpoint intact. The browser started and accepted input with a deliberately missing floor image. |
+
+### Open findings
+
+**SYS-03 · Rewind duration is too small at desktop scale (R31).** In Bridge Relay the visible height of `22 s` measured 6.8 CSS pixels at 1280 × 800 and 4.3 CSS pixels at 960 × 800. In Power Up with the machine occupied, `12 s` measured 8.2 and 5.1 pixels at those sizes. The 960-pixel capture confirmed the text is hard to read at normal scale. The sidebar readout was legible. [Browser measurements and capture code](system-tests/postdemo-browser.system.mjs)
+
+**SYS-04 · Handoff refers to an unmarked exchange point (R35).** The hint directs the player to drop the cell “at the exchange.” The authored room has no exchange marker and the entry capture shows plain floor at the reference drop point near tile (8, 4). The exact route still clears. [Room layout](src/expansion-rooms.ts) · [Handoff route](scripts/round-campaign-routes.mjs)
+
+**Design observation · Last Light can skip the shutter wait.** After installing at tick 366, continuing east clears at 479 while the shutter is already open. The delayed reference route reaches a closed shutter and clears at 684 after it reopens. [Both Last Light cases](tests/expansion-room-routes.test.mjs)
+
+### Reproduce the current round
+
+Build with `npm run build` and start `node scripts/serve.mjs`. In PowerShell, use `npm.cmd` if needed. Set `SNAPBACK_TEST_URL` to that server's URL when using a nondefault port. The browser test starts two project mounts and its own Chromium profile.
+
+```sh
+node --test --test-isolation=none --test-reporter=spec "system-tests/*.system.mjs"
+```
+
+Set `SNAPBACK_CHROMIUM_PATH` if Chromium is installed outside the harness defaults. Set `SNAPBACK_CAPTURE_DIR` to an existing directory to capture the Bridge Relay and Power Up labels, Handoff entry and item failure, and the final room. On this Windows workspace, the browser run needed process sandbox escalation after a direct launch returned `spawn EPERM`. The findings remain open.

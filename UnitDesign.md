@@ -1,6 +1,6 @@
 # Snapback unit design
 
-This design specifies the desktop browser implementation units and their planned checks. Unit IDs inherit the component number. The post-demo section records R25–R29. The Post First Playtest section defines the current changes for R30–R35 and takes precedence where they revise earlier contracts. [Requirements](Requirements.md) · [System design](SystemDesign.md) · [Component design](ComponentDesign.md)
+This design specifies the browser implementation units and their planned checks. Unit IDs inherit the component number. The Post Second Playtest section defines the R36–R41 target and takes precedence where it revises earlier contracts. [Requirements](Requirements.md) · [System design](SystemDesign.md) · [Component design](ComponentDesign.md)
 
 ## Build and simulation conventions
 
@@ -472,4 +472,120 @@ Use a separate synthetic fixture to test two rewinds with short controlled paths
 | I16 | U03.1, U04–U07, U08.1, U09.4, U10.1–U10.2 state, timing, and failure attribution |
 | I17 | U03.2/U03.4, U10.1, U11.1–U11.2, U12.1 campaign completion and delivery |
 
+## Post Second Playtest implementation units
+
+These units implement SystemDesign section 10 and ComponentDesign section 10. R36–R41 are implemented. Automated unit results are recorded in UnitTesting.md.
+
+### U02.1–U02.3 Keyboard aliases and touch intent (R36–R38)
+
+In input.ts extend GameplayCode with KeyW, KeyA, KeyS and KeyD. Preserve each physical key's held state. Resolve each axis from active directions after alias aggregation. Up plus W is one north intent. Up plus S cancels vertically. Add diagonal Direction literals in types.ts and update all command validation sites, including session.ts. Keep existing cardinal and idle commands valid.
+
+Add U02.3 as the pointer-input adapter within the input module or a focused touch-input module. Maintain pointer ownership for the joystick, Interact and Restart. Use pointer capture and release on up, cancel, lost capture, focus loss and disposal. A joystick displaced less than 20 percent of its radius is idle. Outside that dead zone, quantize atan2 to eight equal sectors with deterministic boundary ties. Joystick magnitude selects direction, with fixed walking speed outside the dead zone. Merge its signed axes with keyboard axes, clamp, then map to Direction. Queue timestamped changes through the existing host boundary queue. Scope touch-action suppression to controls, retaining normal page behavior elsewhere.
+
+Collapse simultaneous Space/Interact presses to one action edge. Suppress repeats while that source remains held. After a transition require each held action source to release before another press. Restart remains a separate immediate command. On transition cancel touch movement and pending touch edges, synchronize still-held keyboard directions, and rebase the queue epoch.
+
+Planned unit checks cover both alias release orders, all eight directions, opposites, mixed devices, sector boundaries, dead zone, multiple pointer IDs, dragging outside captured controls, cancellation, repeat suppression, simultaneous action sources and listener disposal.
+
+### U03.1, U08.1–U08.4 Fixed-point diagonal geometry (R37, R41)
+
+Use 1,024 internal subunits per world unit. Keep authored assets in world units and convert positions, rectangles, footprint dimensions, pair inset and speed exactly once at level validation. Name conversion helpers explicitly and reject unsafe integer ranges after scaling. Runtime geometry, snapshots, tracks and item action coordinates share internal units. Presentation converts back for drawing. Convert existing synthetic fixture builders through the same boundary and retain the meaning of cardinal fixture assertions.
+
+At 18 world units per tick use cardinal displacement 18,432 subunits. Use 13,033 subunits on each diagonal axis, approximating 18 / sqrt(2) world units per component within the system's speed tolerance. Keep the existing speed field in authored units and derive the displacement table once. Ensure command validation, route helpers and pack speed validation all use the new convention.
+
+In geometry.ts remove the single-axis restriction in validMotion. Keep safe integer endpoints, valid stop fractions, and stationary-path validation. Sweep the full footprint over both axes against start-of-step solids. Choose the earliest contact, quantize the endpoint toward the starting coordinates, and stop both axes for the remainder. Revalidate the quantized path against all solids to avoid rounding penetration. Apply the same exact path/time parameterization to rendering interpolation, replay and pair contact. Resolve equal-time blockers by stable IDs.
+
+Replace the x-first direction inference in firstForbiddenPassagePenetration. Permit movement through a passage only when its displacement has a positive component in the allowed normal direction. Tangential movement overlapping a passage is blocked. Apply the same predicate to live clipping and recorded-path validation. Keep strict overlap and inset pair rules.
+
+Planned checks cover normalized distance, all octants, wall and corner clipping, safe tangency, diagonal pair crossings, birth/landing contact, stop-at-zero, high-speed narrow obstacles, diagonal passage traversal and illegal reverse/tangential crossings. Check old cardinal paths and item reach/placement using scaled coordinates.
+
+### U03.1, U03.4 Doorway assets and campaign authoring (R39–R41)
+
+Extend room assets with entry and exit doorway rectangles and one inward normal per doorway. Compute the canonical entry center from the aperture center and normal so the entire footprint is four world units inside bounds. The outward start/end pose is fully beyond the matching edge. Require an edge-aligned aperture, enough tangential width for the full footprint, a clear animation corridor, and entry/exit separation. Validate that boundary wall gaps match only these doorways. During gameplay keep entry nontraversable outward and treat the exit threshold as the terminal success boundary. This prevents walking into unmodeled off-map space.
+
+Adapt rooms.ts and expansion-rooms.ts while preserving IDs, order, count, teaching dependencies and checkpoint selection. Move each exit behind its intended gates when opening the outer wall. Patch the Power Up entry-to-cell route with a paint region, clear of the entry animation corridor. Validate finite paint rectangles inside bounds, unique IDs and at least one traversable contact route. Empty paint arrays preserve older fixture behavior.
+
+Update route fixture schedules for the new speed, doorway positions and diagonal commands. Verify each required replay, item action and shutter/plate/bridge margin. Check whether diagonals bypass required gates or touch corners unexpectedly and revise geometry as necessary. Planned room verification includes every canonical level and static repository-path loading.
+
+### U04.1–U04.4, U01.1–U01.2, U10.1–U10.2 Transition lifecycle (R39)
+
+Extend SessionMode/view types with entering and exiting presentation phases, each with a generation token and immutable animation endpoints/duration. Session.create, restart and room advance prepare the normal tick-zero attempt, then publish entering. Expose finishPresentation(phase, generation) through SessionPort. A matching entering acknowledgment enables playing without appending a step. Stale, repeated or wrong-phase acknowledgments have no effect.
+
+In session.ts, commit a legal live exit using existing contradiction precedence, then publish exiting and freeze the winning scene. Ignore gameplay step requests in entering/exiting. A matching exiting acknowledgment selects the successor and starts entering, or publishes final completion. Fire the existing active-room callback and checkpoint write once when the successor becomes active. Restart invalidates the generation and recreates the current room, including paint and history.
+
+In host.ts drive animation progress using visible elapsed host time over 300 ms. Pause elapsed progress when hidden. Notify the session when complete and reset the accumulator/epoch so animation time cannot become simulation catch-up. Continue processing Restart. Block queued gameplay actions during transitions. In presentation.ts interpolate only the animated live avatar between the supplied poses, clipped to the map viewport. Keep the frozen room scene and existing failure/identity drawing order. Historical avatar births and rewind landings use their committed poses directly.
+
+Planned checks use a fake host clock for 299/300 ms, frame stalls, focus suspension, stale callbacks after restart, exit followed by pending contradiction, final-room completion, restart during both phases and refresh checkpoint selection. Verify entry animation never enters recordings or advances tick zero.
+
+### U09.5, U04–U07, U10.1 Paint state and footprints (R40)
+
+Add U09.5 as a pure paint-path resolver, implemented in puzzles.ts or a focused paint module. Extend types.ts with readonly per-avatar paint state containing integer percentage, residual traveled distance and alternating-foot parity. Footprint marks contain stable owner ID, position, tangent orientation and side. Snapshot state uses immutable shared mark prefixes plus staged appended marks. Include state in history reads, branch replacement, frozen failure views and restart cleanup.
+
+For each successful resolved path, split the geometric segment at positive patch-overlap entry/exit fractions. Patch contact uses the avatar footprint and strict overlap. Touching an edge alone does not refill. Inside paint set percentage to 100 and distance remainder to zero. Outside, accumulate deterministic traveled length, emitting a mark at each 64-world-unit threshold and subtracting one percentage point. Interpolate each mark at its distance along the resolved segment. Compute segment lengths in fixed-point subunits with deterministic nearest-integer square root. Carry the residual across ticks. Handle multiple threshold crossings and re-entry in one path in traveled order. A stationary avatar inside paint refills and remains at 100.
+
+Process avatars by stable ID for mark ordering. Remove paint state for retired versions and initialize births empty before boundary contact evaluation. For rewind landings restore historical owners, add the new live version empty, then refill any avatar overlapping paint. Entry/machine animation corridors remain paint-free. Marks survive owner retirement. Empty prehistory and new attempts have no marks. Stage paint with item/door state in the same session commit. A failed step publishes the prior committed paint state, preventing partial marks or ownership changes.
+
+Planned checks cover the hundredth print reducing 1 to 0, no hundred-and-first print, waits, clipped distance, diagonal distance, re-entry refill, multiple patch crossings, multiple avatars, birth/retirement, positive/negative rewind, branch replacement and frozen failures. Compare identical runs for deterministic state. Verify paint never contributes to solidity, plate occupancy or interaction selection.
+
+### U10.2, U01.1, U11.1 Responsive touch presentation (R38, R40)
+
+Update index.html and styles.css with the joystick region and labeled Interact/Restart buttons. Use pointer media capability to offer controls on touch-capable devices while preserving keyboard support. Keep at least 48 CSS pixels per button and safe-area spacing. Reflow the sidebar below the full-room canvas in portrait. Size the canvas from available space above controls, preserve aspect ratio and account for device pixel ratio. Controls and HUD must not obscure the room. Recompute projection and pointer coordinates after resize/orientation changes without resetting session state.
+
+Project paint below avatars and above the floor while keeping objects readable. Distinguish the patch visually from footprints and preserve live outlines and failure highlights. Add the currently supported keyboard and touch instructions. Planned checks cover small portrait/landscape layouts, safe areas, readable machine duration, simultaneous touch operation, paint rendering after rewind and repository-relative assets.
+
+### Verification traceability and handoff
+
+| Component checks | Units | System checks |
+|---|---|---|
+| I18 | U02.1–U02.3, U03.1, U04.2, U06.1–U06.2, U08.1–U08.4 | S20 |
+| I19 | U01.1–U01.2, U02.3, U10.2, U11.1 | S21 |
+| I20 | U01.1–U01.2, U03.1/U03.4, U04.1–U04.4, U10.1–U10.2, U12.1 | S22 |
+| I21 | U03.1/U03.4, U04–U07, U09.5, U10.1–U10.2 | S23 |
+| I22 | U03.4, U10.2, U11.1–U11.2, U12.1 | S21–S24 |
+
+When coding is initiated, update numeric/command contracts and geometry first, then input, transitions, paint, responsive controls and authored routes. Complete the implementation report before waiting for the human's testing goal. During that goal run unit checks, then component checks, then system checks, fixing defects and repeating affected earlier checks as required by AGENTS.md. Record actual outcomes in the corresponding testing reports.
+
 Build and test the checkpoint and display changes independently of inventory. Add the schema, pure interaction rules, and snapshot/replay changes next. Integrate those rules in the session and host before authoring the expanded rooms. Update existing tests that rely on the removed destination display or a hard-coded production length. Preserve existing fixture assertions for the physical rewind destination and first-playable teaching sequence. Use the accepted campaign as one exact route run and one Chromium keyboard run beneath the repository prefix.
+
+## Post Third Playtest implementation units
+
+These units implement [ComponentDesign section 11](ComponentDesign.md#11-post-third-playtest-component-contracts).
+
+### U03.2, U04.4, U12.1, U01.1 and U10.2 Campaign grid (R43, R45)
+
+In levels.ts derive display number as pack index plus one. In the session, derive normal availability from whether the index is zero or the clear set contains the room or its immediate predecessor. Selection requires a room in the validated pack and either normal availability or playtest access. Expose the normal lock state independently from click eligibility. Check eligibility before mutating the attempt. An accepted selection resets the attempt and invalidates old animation acknowledgments, even when the selected ID is already active. At the successful exit commit add that room ID once to the clear set. Keep restart, selection and walk-off checkpoint writes separate from clear writes.
+
+In checkpoints.ts store active ID and cleared IDs together under a new versioned path-scoped key. Migrate the earlier version as an active ID with an empty known clear set. Validate known IDs, deduplicate clears and reject damaged records safely. If normal mode cannot resume the stored active ID, resume the first room. In playtest mode resume any known active ID. Storage exceptions leave session progress available in memory.
+
+In host.ts and the DOM, open and close the Levels grid independently from the session mode. Pause the step loop and transition elapsed clock while the grid is open. Cancel touch capture and discard queued commands. On close restore focus, discard menu keystrokes and rebase the step clock. On selection call the session selector and render the new entry immediately. Render native tile buttons with text for lock and completion states. Disable locked tiles in normal mode. In playtest access all tile buttons work and their normal states remain visible.
+
+Planned checks include disjoint clear sets, successor-only unlocks, level numbers after content expansion, selecting the current room, unknown IDs, stale animation completion, migrations, failed writes and modal keyboard/touch cleanup. Trace I23 and S26.
+
+### U08.1, U09.1, U09.4, U07.3 and U10.1 Avatar machine reach (R44)
+
+Compute the intersection of the committed avatar footprint with the visible machine rectangle in internal integer coordinates. Clamp width and height at zero and use exact integer arithmetic for the products. The predicate passes when twice the intersection area is at least the footprint area. Read the same predicate from interactions.ts and puzzles.ts for the empty-handed action, held-cell restriction, and scripted terminal pose. Audit all machine containment call sites. Preserve authored center clearance validation, full pose landing checks against solids and avatar collisions, and exit/failure precedence. Never move the avatar to a booth center to satisfy the new threshold. The ready glow and cue derive from the action chosen for the displayed live pose.
+
+Planned checks include just below and exactly half, corner overlap, edge tangency, held cell, exact landing and terminal replay, and blocked destinations. Trace I24 and S27.
+
+### U04.3, U01.1 and U10.2 Rewind pulse (R46)
+
+In session.ts increment a rewind sequence only after a successful branch commit. Pair it with attempt identity in the session view. In host.ts restart a room-only pulse when observing a new pair and clear it when the attempt changes. Drive pulse elapsed time from visible host time and pause it under the Levels modal. In presentation.ts draw a clipped tint over the room viewport with opacity equal to peak opacity times the square of the sine of π times clamped progress. Use 300 ms, peak opacity 0.18, and peak 0.08 for reduced motion. Draw the HUD independently. The pulse has no transition acknowledgment and never gates input.
+
+Planned checks include zero at both endpoints, midpoint peak, two distinct rewinds to the same tick, reduced motion, hidden time, failed rewind and stale signal after replacement. Trace I24 and S27.
+
+### U03.1, U03.4, U08.1, U09.5 and U10.2 Room content and wall gaps (R42, R47, R49)
+
+Author paint, wall bay and bridge approach changes by room ID. Keep Power Up paint and place patches on intended traversable routes in Return Route and Bridge Relay. Keep paint rectangles clear of machine boxes and doorway corridors. Validate all revised machine centers against authored blockers and use current replay route fixtures for the changed approaches. Verify a safe route out of the bridge bay after the span collapses. Keep legacy fixtures representing their respective baselines.
+
+Derive each aperture's tangential interval from its authored edge doorway rectangle. For each of the four edges, subtract its sorted aperture intervals from the wall span and render each remaining segment with the same wall depth and trim breaks. Use the same geometry for outer edge and inner trim so neither crosses a gap. Omit entry/exit trigger art. Keep bounds collision and animation math separate from the wall art. Check all edge orientations, full opening width, corner treatment, walk-off projection, and the Timed Delivery gate. Trace I25, S25 and S29.
+
+### U03.1, U04.2–U04.4, U05.1–U05.2, U06.1–U06.2, U07.2–U07.3, U09.4 and U10.1 Object transfer (R48)
+
+Extend levels.ts and coordinates.ts with an optional booth region, accepted cell type, output tray position and positive offset ticks. Set the teaching room offset to 180 ticks at 60 Hz. Validate distinct IDs, safe fixed-point positions, compatible authored item type, and a legal full item footprint at the tray. Author a room with a required item gate and verify a route that uses the transfer and reaches the avatar machine within the retrieval window.
+
+Extend the cell location union with in transit. Keep the original definition and item ID. Make transit unavailable to pickup, socket checks, and ordinary ground rendering. Store an attempt-level immutable transfer record with booth ID, sender ID, item ID, send tick, arrival tick and output position. A record consumes the sole send and starts pending retrieval. Store whether arrival has applied in the room snapshot. Include the flag in snapshots, rewind staging and failure views.
+
+In interactions.ts add a send choice for an in-reach compatible held cell at a ready object booth. Keep avatar booth and socket regions disjoint from object booth reach. Use the single shared action selection path for prompts and execution. In session.ts validate that arrival is at or after tick zero, that the sender already held the cell at the start of the arrival boundary and throughout the carry interval, and that the tray was then clear. Check through the proposed send boundary. Commit the transit state, budget and action receipt together. Rejected sends preserve the held cell and report why. Compute rewind eligibility from the actual action boundary and reject a pending retrieval that would land after arrival before sealing a track.
+
+When the first eligible avatar rewind commits, arm the retained record and seal the sender's path and send receipt. Apply the delivery during landing validation if the destination equals arrival. Otherwise schedule it on the arrival boundary. In simulation.ts resolve replay ownership and placement from staged boundary state before the live action and puzzle reconciliation. Require the cell to be carried by the recorded sender, require a clear tray using the staged item and geometry state, and move it to ground under the same ID. Treat a failed check as a timeline contradiction with cell or tray attribution. Validate receipt ID, pose, and send tick during playback. A receipt requires no held cell because the verified earlier arrival already moved it. Future rewinds before arrival replay the event. Restoring at or after an already committed arrival uses the historical item state with no second application. Restart and room selection erase the attempt record.
+
+Planned checks include schema and scaling errors, incompatible and empty hands, carry interval boundaries, unavailable tray, atomic rejection, exact tick-zero and positive arrivals, successful retrieval from an earlier or exact landing, late rewind, arrival failure and freeze, single item identity, replay receipt, repeat rewind and restart. Trace I26 and S28.

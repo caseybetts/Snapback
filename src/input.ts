@@ -1,6 +1,6 @@
 import { TICK_RATE, type Direction, type PlayerCommand, type SessionTransition } from "./types.js";
 
-export type GameplayCode = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "Space" | "KeyR";
+export type GameplayCode = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "Space" | "KeyR" | "KeyW" | "KeyA" | "KeyS" | "KeyD" | "TouchAction";
 
 export interface KeyboardEventLike {
   readonly code: string;
@@ -25,21 +25,24 @@ export interface KeyboardPort {
   transition(kind: SessionTransition): void;
   focusLost(): void;
   setEpoch(epochUs: number): void;
+  setTouchDirection?(direction: Direction, timestampUs: number): void;
   captureKey(event: KeyboardEventLike, hostUs: number): KeyEventRecord | null;
 }
 
-const CODES = new Set<GameplayCode>(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyR"]);
-const ARROWS = new Set<GameplayCode>(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+const CODES = new Set<GameplayCode>(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyR", "KeyW", "KeyA", "KeyS", "KeyD", "TouchAction"]);
+const ARROWS = new Set<GameplayCode>(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD"]);
 
 /** Captures physical keys immediately and assigns them to deterministic simulation boundaries. */
 export class KeyboardInput implements KeyboardPort {
+  private touch: Direction = "idle";
+  private readonly touchEvents: { direction: Direction; timestampUs: number }[] = [];
   private sequence = 0;
   private readonly physical = new Set<GameplayCode>();
   private readonly scheduled = new Map<GameplayCode, number>();
   private readonly pending: KeyEventRecord[] = [];
   private restartEdge = false;
   private epochUs = 0;
-  private spaceNeedsRelease = false;
+  private readonly actionNeedsRelease = new Set<GameplayCode>();
 
   captureKey(event: KeyboardEventLike, hostUs: number): KeyEventRecord | null {
     if (!CODES.has(event.code as GameplayCode)) return null;
@@ -83,15 +86,19 @@ export class KeyboardInput implements KeyboardPort {
       const eligible = BigInt(boundaryIndex) * 1_000_000n >=
         BigInt(Math.trunc(event.timestampUs - this.epochUs)) * BigInt(TICK_RATE);
       if (!eligible) { remaining.push(event); continue; }
-      if (event.code === "Space") {
-        if (event.down && !this.spaceNeedsRelease) actionPressed = true;
-        if (!event.down) this.spaceNeedsRelease = false;
+      if (event.code === "Space" || event.code === "TouchAction") {
+        if (event.down && !this.actionNeedsRelease.has(event.code)) actionPressed = true;
+        if (!event.down) this.actionNeedsRelease.delete(event.code);
       } else if (ARROWS.has(event.code)) {
         if (event.down) this.scheduled.set(event.code, event.sequence);
         else this.scheduled.delete(event.code);
       }
     }
     this.pending.splice(0, this.pending.length, ...remaining);
+    while (this.touchEvents.length && BigInt(boundaryIndex) * 1_000_000n >=
+      BigInt(Math.trunc(this.touchEvents[0]!.timestampUs - this.epochUs)) * BigInt(TICK_RATE)) {
+      this.touch = this.touchEvents.shift()!.direction;
+    }
     const direction = this.selectedDirection();
     return { direction, actionPressed };
   }
@@ -100,7 +107,11 @@ export class KeyboardInput implements KeyboardPort {
     this.restartEdge = false;
     this.pending.length = 0;
     this.scheduled.clear();
-    this.spaceNeedsRelease = this.physical.has("Space");
+    this.touch = "idle"; this.touchEvents.length = 0;
+    this.actionNeedsRelease.clear();
+    for (const code of ["Space", "TouchAction"] as const) {
+      if (this.physical.has(code)) this.actionNeedsRelease.add(code);
+    }
     for (const code of this.physical) {
       if (ARROWS.has(code)) this.scheduled.set(code, ++this.sequence);
     }
@@ -111,23 +122,23 @@ export class KeyboardInput implements KeyboardPort {
     this.scheduled.clear();
     this.pending.length = 0;
     this.restartEdge = false;
-    this.spaceNeedsRelease = false;
+    this.actionNeedsRelease.clear();
+    this.touch = "idle"; this.touchEvents.length = 0;
+  }
+
+  setTouchDirection(direction: Direction, timestampUs: number): void {
+    this.touchEvents.push({ direction, timestampUs });
+    this.touchEvents.sort((a, b) => a.timestampUs - b.timestampUs);
   }
 
   private selectedDirection(): Direction {
-    let code: GameplayCode | undefined;
-    let newest = -1;
-    for (const arrow of ARROWS) {
-      const order = this.scheduled.get(arrow) ?? -1;
-      if (order > newest) { newest = order; code = arrow; }
-    }
-    switch (code) {
-      case "ArrowUp": return "north";
-      case "ArrowDown": return "south";
-      case "ArrowLeft": return "west";
-      case "ArrowRight": return "east";
-      default: return "idle";
-    }
+    const held = (...codes: GameplayCode[]) => Number(codes.some(code => this.scheduled.has(code)));
+    const touchX = this.touch.includes("east") ? 1 : this.touch.includes("west") ? -1 : 0;
+    const touchY = this.touch.includes("south") ? 1 : this.touch.includes("north") ? -1 : 0;
+    const x = Math.sign(held("ArrowRight", "KeyD") - held("ArrowLeft", "KeyA") + touchX);
+    const y = Math.sign(held("ArrowDown", "KeyS") - held("ArrowUp", "KeyW") + touchY);
+    const horizontal = x > 0 ? "east" : x < 0 ? "west" : "";
+    const vertical = y > 0 ? "south" : y < 0 ? "north" : "";
+    return (vertical && horizontal ? vertical + "-" + horizontal : vertical || horizontal || "idle") as Direction;
   }
 }
-

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRoomCheckpoint } from '../dist/js/checkpoints.js';
 import { formatDuration, buildScene } from '../dist/js/presentation.js';
-import { firstRoom, loadLevelPack } from '../dist/js/levels.js';
-import { levelAsset } from '../dist/js/rooms.js';
+import { firstRoom, loadLevelPack } from '../scripts/baseline-fixtures.mjs';
+import { levelAsset } from '../scripts/baseline-fixtures.mjs';
 import { createSession } from '../dist/js/session.js';
 
 const pack = loadLevelPack(levelAsset);

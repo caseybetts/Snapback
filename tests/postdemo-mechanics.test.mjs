@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadLevelPack } from "../dist/js/levels.js";
-import { levelAsset } from "../dist/js/rooms.js";
+import { loadLevelPack } from "../scripts/baseline-fixtures.mjs";
+import { levelAsset } from "../scripts/baseline-fixtures.mjs";
 import { firstForbiddenPassagePenetration, resolveLiveMotion } from "../dist/js/geometry.js";
 import { emptySnapshot, resolvePuzzleBoundary, shutterPhase } from "../dist/js/puzzles.js";
 import { simulateStep, validateLanding } from "../dist/js/simulation.js";
