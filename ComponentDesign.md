@@ -1,6 +1,6 @@
 # Snapback component design
 
-This design assigns ownership, interfaces, and integration checks for R01–R41 and system scenarios S01–S24. Section 10 defines the Post Second Playtest target and takes precedence for the contracts it changes. [Requirements](Requirements.md) · [System design](SystemDesign.md)
+This design assigns ownership, interfaces, and integration checks for R01–R56 and system scenarios S01–S35. Section 12 defines the Post Fourth Playtest target and takes precedence for the contracts it changes. [Requirements](Requirements.md) · [System design](SystemDesign.md)
 
 R36–R41 are implemented. Automated component results are recorded in ComponentTesting.md. Section 10 extends movement to eight directions while carrying forward timeline failure on direct avatar collisions, control during pre-entry time, and door transitions at tick boundaries.
 
@@ -293,6 +293,8 @@ For transitions expose phase, generation, duration and source/target poses in th
 
 ## 11. Post Third Playtest component contracts
 
+Section 12 replaces the R48 object transfer transaction and its production integration check. This section preserves the prior baseline.
+
 These design contracts trace [SystemDesign section 11](SystemDesign.md#11-post-third-playtest-system-design).
 
 | Components | Requirements | Ownership and interfaces |
@@ -319,3 +321,39 @@ Before the separate avatar rewind, a pending record removes the item from play. 
 | I24 | S27 | Verify cue, glow, live activation and replay terminal eligibility at the same overlap boundary. On success the restored room pulses once while stepping continues. Failed rewind, restart and changing rooms each leave the expected pulse state. |
 | I25 | S25, S29 | Exercise both changed routes in actual sessions and verify paint behavior. Compare boundary apertures to artwork and transition endpoints on west/east and north edges, with no collision or route regressions. |
 | I26 | S28 | Send without rewinding, fail a late retrieval, then exercise a successful exact and earlier landing in separate attempts. Verify scheduled arrival, sender receipt, subsequent rewinds, live pickup, a changed ownership or blocked tray contradiction, and budget reset on restart. |
+
+## 12. Post Fourth Playtest component contracts
+
+These contracts trace [SystemDesign section 12](SystemDesign.md#12-post-fourth-playtest-system-design).
+
+| Requirements | Owners | Contract |
+|---|---|---|
+| R50 | C01 Runtime, C02 Input, C10 Presentation, C11 Static build | C11 loads the same application under the actual project prefix and a matching local prefix. C10 shows unobstructed controls and provides hit areas and pointer gesture policy. C02 maps independent pointer sources to the same tick-boundary commands used by keyboard. C01 routes lifecycle cancellation and input rebase on transitions and Levels. Record where the physical-device path first diverges before modifying the relevant owner. |
+| R51 | C04 Session, C10 Presentation | C04 exposes the authoritative display tick with the scene for each phase. C10 formats it in the top HUD. Display tick can jump on rewind and stays fixed for entry, terminal scenes and modal pauses. C01 supplies no elapsed wall time to the clock. |
+| R52 | C03 Content, C11 Static build | C03 assembles typed room definitions using shared geometry and defaults plus an explicit stable ID order. The pack loader validates and scales assembled data once. Failures identify the room and field. C11 packages all declared rooms. The author guide points to one reference room and the campaign order. |
+| R53–R54 | C03 Content, C04 Session, C05 History, C06 Replay, C07 Simulation, C08 Geometry, C09 Puzzle rules, C10 Presentation | C03 provides pit lanes, platforms and optional plate links. C09 proposes platform travel from committed state and evaluates the next plate state after movement. C08 resolves exact deck, floor and shore support intervals, carried displacement, and earliest unsupported contact. C07 combines those with existing movement and conflict ordering, C04 commits or freezes, C05 restores platform state, and C06 carries ride evidence with exact replay paths. C10 renders the positions and highlights supplied by the scene. |
+| R55 | C04 Session, C05 History, C06 Replay, C07 Simulation, C09 Interactions, C10 Presentation | C09 selects rewind before other object actions when the machine is in reach. Inventory lookup uses an instance's unique ID and type. C04 stages allocation and landing, C05 restores the per-instance state, C06 owns avatar birth inventory and terminal obligations, and C07 reconciles each event with reconstructed ownership. C10 shows held items and machine readiness from the same interaction result. |
+| R56 | C03 Content, C05 History, C06 Replay, C07 Simulation, C09 Interactions, C10 Presentation | C03 supplies linked entry and marked output with compatible type. C09 stages same-boundary relocation from carried to ground, C07 validates and applies live or recorded transfers, and C05 stores ordinary instance state. C06 records action, instance, portal and pose. C10 projects availability and outcome from the interaction rule. |
+
+### Platform support and replay ordering
+
+The committed boundary stores platform progress, direction, plate state and avatar ride contact by ID. During each interval derive platform motion from that boundary and resolve deck carry and live walking together. Use a piecewise path when boarding, stepping off, or reaching a stop changes motion within the tick. Test the path against support as well as existing blockers and avatar collisions. Clip voluntary live movement against solids without clipping the moving deck through a blocker. Compare failures by exact time and existing deterministic tie order. For a failed move publish impact poses and platform geometry from the impact time. For a successful move settle the new contacts, apply ordinary boundary actions and reconcile the plates for the next interval.
+
+Replay must follow its exact recorded world path. Check support throughout each historical ride segment and require the recorded platform and carry to be available there. Unrelated changes that still support the recorded path and its actions remain legal. A pit or invalid ride rejects the candidate boundary before a new exit success can commit. Landings and replay births are checked in the restored world. A restored moving platform must resume with the historical phase and direction.
+
+### Item version lifecycle and portal ordering
+
+Snapshots carry instance definitions or resolvable lineage plus authoritative locations. Only authored base instances exist in a new attempt. Each item-carrying rewind seals its outgoing avatar with the exact departing instance ID and stages an independently identifiable instance for the incoming avatar. The outgoing instance remains in past world history until the old avatar's terminal. Validate terminal pose and carried instance, then remove the terminal avatar and that instance together. A recorded empty-handed terminal has an empty inventory obligation. Birth events attach the recorded incoming instance to its avatar once, whether replayed through ordinary advancement or reconstructed at a rewind landing. At same-boundary events use the existing deterministic replay order, retire terminal inventories and materialize births before accepting the live interaction. Validate one holder or location per instance and one instance per avatar or socket before committing. Do not expose staged changes on failure.
+
+Replace the R48 attempt ledger, transit state, scheduled arrival and send receipt in production. A portal action moves its payload within the staged normal boundary. Reuse pickup/drop placement and recorded action contracts. Validate outlet clearance against instance locations already staged on that boundary. An occupied outlet blocks a live action without losing the item and invalidates a recorded transfer that requires that outlet. Interaction output supplies the prompt and renderer status. Keep the rewind pulse and signed clock tied to avatar rewinds only.
+
+### Planned component verification
+
+| ID | System coverage | Evidence to require |
+|---|---|---|
+| I27 | S30 | Exercise a packaged prefix load through DOM hit testing, pointer capture, input queue and fixed-step dispatch. Move and Interact concurrently. Cancel across release, rotation, modal and background changes. Verify touch and keyboard source independence. |
+| I28 | S31 | Verify clock output across entry, advancing time, negative rewind, zero crossing, Levels, failure, walk-off and restart while other HUD updates continue. |
+| I29 | S32 | Assemble the production pack and a new reference room from author data. Pass through validation, scaling, packaging and selection. Keep stable IDs and report bad links with room and field. |
+| I30 | S33 | Exercise moving deck, shore tolerance, incorrect step-off, phase restore and historical plate control in the same session. Verify deterministic conflict and display attribution, clean restart and an unchanged result for ordinary rooms. |
+| I31 | S34 | Rewind with an item, then rewind before, at and after a prior item birth. Verify cloned lineage, exact terminal retirement, simultaneous events, failure atomicity, empty-handed behavior and clean restart. |
+| I32 | S35 | Transfer the same version through the pair, then restore before and after transfer. Confirm replay order, blocked output behavior, reuse, and elimination of the legacy pending-retrieval rules in the redesigned room. |

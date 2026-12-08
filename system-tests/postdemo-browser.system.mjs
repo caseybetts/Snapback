@@ -11,9 +11,11 @@ import { loadLevelPack } from "../dist/js/levels.js";
 import { levelAsset } from "../dist/js/rooms.js";
 import { createSession } from "../dist/js/session.js";
 import { runCurrentRoute } from "../scripts/current-campaign-routes.mjs";
+import { authorPreviewFixture } from "../scripts/author-preview-fixture.mjs";
 
 const prefix = "/Snapback/";
 const otherPrefix = "/other-prefix/";
+const authorPrefix = "/author-preview/";
 const checkpointKey = `snapback:progress:v2:${prefix}`;
 const legacyCheckpointKey = `snapback:checkpoint:v1:${prefix}`;
 const dist = new URL("../dist/", import.meta.url);
@@ -133,19 +135,23 @@ const directions = {
   Space: ["Space", " ", 32], Restart: ["KeyR", "r", 82],
 };
 
-test("S20–S29 Chromium campaign, level selection, object transfer, paint, touch and persistence", { timeout: 300000 }, async t => {
+test("S20–S35 Chromium campaign, clock, pits, platforms, object portal, touch and persistence", { timeout: 300000 }, async t => {
   assert.ok(browserPath, "Set SNAPBACK_CHROMIUM_PATH to a Chromium executable");
   const filenames = ["index.html", "styles.css", "assets/lab-floor.png",
-    ...(await readdir(new URL("js/", dist))).filter(name => name.endsWith(".js")).map(name => `js/${name}`)];
+    ...(await readdir(new URL("js/", dist), { recursive: true }))
+      .filter(name => name.endsWith(".js")).map(name => `js/${name.replaceAll("\\", "/")}`)];
   const files = new Set(filenames);
+  let preview;
   const served = new Set();
   let omitArtwork = false;
   let missingArtworkRequests = 0;
   const server = createServer(async (request, response) => {
     const path = new URL(request.url, "http://localhost").pathname;
-    const mount = [prefix, otherPrefix].find(candidate => path.startsWith(candidate));
+    const mount = [prefix, otherPrefix, authorPrefix].find(candidate => path.startsWith(candidate));
     const filename = mount ? path.slice(mount.length) || "index.html" : "";
-    if (!files.has(filename)) { response.writeHead(404).end(); return; }
+    if (!files.has(filename) && !(mount === authorPrefix && filename === "js/rooms/authorPreview.js")) {
+      response.writeHead(404).end(); return;
+    }
     if (omitArtwork && filename === "assets/lab-floor.png") {
       missingArtworkRequests++;
       response.writeHead(404).end();
@@ -153,8 +159,8 @@ test("S20–S29 Chromium campaign, level selection, object transfer, paint, touc
     }
     const suffix = filename.split(".").at(-1);
     const contentType = { html: "text/html", css: "text/css", js: "text/javascript", png: "image/png" }[suffix];
-    const body = await readFile(new URL(filename, dist));
-    served.add(filename);
+    const body = await readFile(new URL(filename, mount === authorPrefix ? preview.dist : dist));
+    if (mount !== authorPrefix) served.add(filename);
     response.writeHead(200, { "Content-Type": contentType }).end(body);
   });
   server.listen(0, "127.0.0.1");
@@ -216,7 +222,7 @@ test("S20–S29 Chromium campaign, level selection, object transfer, paint, touc
     const text = id => document.getElementById(id)?.textContent;
     return { title: text("room-title"), level: text("level-label"), status: text("game-status"),
       details: text("status-detail"), replays: text("replay-count"), carry: text("carry-indicator"),
-      cue: text("machine-ready"), duration: text("rewind-duration"), countdown: text("countdown"),
+      cue: text("machine-ready"), duration: text("rewind-duration"), countdown: text("countdown"), clock: text("room-clock"),
       focused: document.hasFocus(), destination: !!document.getElementById("rewind-target"), pageTag: window.testPageTag };
   })()`);
   const waitPlaying = async (title, oldTag) => {
@@ -237,6 +243,7 @@ test("S20–S29 Chromium campaign, level selection, object transfer, paint, touc
   };
   const ready = await waitPlaying("The Crossing");
   assert.equal(ready.status, "Playing", JSON.stringify(ready));
+  assert.equal(ready.clock, "00:00");
   assert.ok(ready.focused);
   assert.equal(ready.destination, false);
   const labels = () => evaluate("window.testCanvasLabels");
@@ -312,11 +319,20 @@ test("S20–S29 Chromium campaign, level selection, object transfer, paint, touc
   assert.equal(await evaluate('document.getElementById("machine-ready").dataset.ready'), "true");
   await move("I", 1, true);
   const justRewound = await hud();
+  assert.match(justRewound.clock, /^-\d{2}:\d{2}$/);
   assert.match(justRewound.countdown, /s$/, "the rewind landed before the original avatar enters the room");
   for (let i = 0; i < 6; i++) await frame(3);
   assert.notEqual((await hud()).countdown, justRewound.countdown, "simulation continues during the rewind tint");
   const reducedPeak = Math.max(...(await evaluate("window.testPulseSamples")).map(sample => sample.opacity));
   assert.ok(reducedPeak >= 0.07 && reducedPeak <= 0.081, "reduced motion uses the gentler tint");
+  await move("N", 24);
+  await click("#open-levels");
+  const pausedClock = (await hud()).clock;
+  await frame(120);
+  assert.equal((await hud()).clock, pausedClock, "Levels pauses the signed clock");
+  await click("#close-levels");
+  await frame(600);
+  assert.match((await hud()).clock, /^00:0[01]$/, "the controlled clock crosses zero");
   await send("Emulation.setEmulatedMedia", { features: [] });
   await loadPage("The Crossing", `${url}?playtest=0`);
   await evaluate('document.getElementById("open-levels").focus()');
@@ -330,10 +346,11 @@ test("S20–S29 Chromium campaign, level selection, object transfer, paint, touc
   await click("#open-levels");
   selection = await grid();
   const objectIndex = pack.rooms.findIndex(room => room.id === "object-time-machine");
-  assert.match(selection.tiles[objectIndex].label, /^\d+\. Object Time Machine · Locked$/);
+  assert.match(selection.tiles[objectIndex].label, /^\d+\. Object Portal · Locked$/);
   assert.equal(selection.tiles[objectIndex].disabled, false);
   await click(`.level-tile:nth-child(${objectIndex + 1})`);
-  await waitPlaying("Object Time Machine");
+  await waitPlaying("Object Portal");
+  assert.ok((await labels()).includes("PORTAL IN") && (await labels()).includes("PORTAL OUT"));
   assert.deepEqual(await checkpoint(), progress("object-time-machine"));
   await loadPage("The Crossing", `${url}?playtest=0`);
   assert.deepEqual(await checkpoint(), progress("crossing"), "normal mode falls back from a locked saved room");
@@ -379,16 +396,20 @@ test("S20–S29 Chromium campaign, level selection, object transfer, paint, touc
       }
       await move(direction, count, activate);
       pulseTicks -= count;
-      if (room.objectBooth && segment[2]) {
+      if (room.portals.length && segment[2]) {
         const after = await hud();
-        sent ||= /Cell sent to the tray/.test(after.details);
-        retrieved ||= sent && after.replays !== "0" && /Carrying amber/.test(after.carry);
+        if (/delivered to the portal output/.test(after.cue)) {
+          assert.doesNotMatch(after.clock, /^-/);
+          assert.equal(after.replays, "0");
+          sent = true;
+        }
+        retrieved ||= sent && /Carrying amber/.test(after.carry);
       }
       if (room.id === "return-route" && activate && (await hud()).countdown) {
         pulseTicks = 24;
       }
     }
-    if (room.objectBooth) assert.ok(sent && retrieved, "trusted keyboard sent then retrieved the original cell");
+    if (room.portals.length) assert.ok(sent && retrieved, "trusted keyboard sent then retrieved the original cell without rewinding");
     if (room.id === "return-route") {
       const samples = await evaluate("window.testPulseSamples");
       assert.ok(samples.length >= 3, "the rewind tint rises and falls over multiple frames");
@@ -404,7 +425,9 @@ test("S20–S29 Chromium campaign, level selection, object transfer, paint, touc
     const beforeCheckpoint=await checkpoint();
     assert.equal(beforeCheckpoint.activeRoomId,room.id,"checkpoint waits for walk-off");
     assert.ok(beforeCheckpoint.clearedRoomIds.includes(room.id), "clear is saved before walk-off");
-    await frame(0);await frame(18);
+    await frame(0);await frame(6);
+    assert.equal((await hud()).clock, exited.clock, "the clock holds at the committed exit during walk-off");
+    await frame(12);
     if(index<pack.rooms.length-1) {
       await waitPlaying(pack.rooms[index+1].title);
       assert.equal((await checkpoint()).activeRoomId,pack.rooms[index+1].id);
@@ -420,9 +443,22 @@ test("S20–S29 Chromium campaign, level selection, object transfer, paint, touc
     t.diagnostic(`${index+1}/${pack.rooms.length} ${room.title} completed with trusted keys`);
   }
   assert.ok(await evaluate("window.testTrustedKeys > 100"));
-  await loadPage("Last Light");
+  await loadPage("Keep the Deck Moving");
   assert.equal((await hud()).replays,"0");
   assert.equal((await hud()).carry,"");
+  // An unsupported crossing uses the normal keyboard, failure scene, clock and restart.
+  await click("#open-levels");
+  const movingDeckIndex = pack.rooms.findIndex(room => room.id === "pit-crossing");
+  await click(`.level-tile:nth-child(${movingDeckIndex + 1})`);
+  await waitPlaying("Moving Deck");
+  await move("N", 63);
+  await move("E", 120);
+  assert.equal((await hud()).status, "Fell into a pit");
+  const fallClock = (await hud()).clock;
+  await frame(120);
+  assert.equal((await hud()).clock, fallClock);
+  await key("Restart", true); await frame(1); await key("Restart", false);
+  assert.equal((await hud()).clock, "00:00");
   await evaluate(`localStorage.removeItem(${JSON.stringify(checkpointKey)}); localStorage.setItem(${JSON.stringify(legacyCheckpointKey)}, ${JSON.stringify(JSON.stringify({ roomId: "power-up" }))})`);
   await loadPage("Power Up", url);
   assert.deepEqual(await checkpoint(), progress("power-up"), "legacy checkpoint migrates without inferred clears");
@@ -437,13 +473,15 @@ test("S20–S29 Chromium campaign, level selection, object transfer, paint, touc
   const diagonal=await livePosition();assert.ok(diagonal.screenX>east.screenX && diagonal.screenY<east.screenY);
   // Reload before touch play to remove the keyboard displacement.
   await loadPage("Power Up");
-  await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:2,mobile:true});
+  await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:2,mobile:true,
+    screenOrientation:{type:"portraitPrimary",angle:0}});
   await send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:5});
   await frame(0);
-  const layout=()=>evaluate('(()=>{const r=id=>{const b=document.getElementById(id).getBoundingClientRect();return {left:b.left,top:b.top,right:b.right,bottom:b.bottom,width:b.width,height:b.height}};return {canvas:r("room-canvas"),stick:r("joystick"),action:r("touch-interact"),restart:r("touch-restart"),width:innerWidth,height:innerHeight}})()');
+  const layout=()=>evaluate('(()=>{const r=id=>{const b=document.getElementById(id).getBoundingClientRect();return {left:b.left,top:b.top,right:b.right,bottom:b.bottom,width:b.width,height:b.height}};return {canvas:r("room-canvas"),stick:r("joystick"),action:r("touch-interact"),restart:r("touch-restart"),clock:r("room-clock"),width:innerWidth,height:innerHeight}})()');
   let mobile=await layout();
   assert.ok(mobile.stick.width>=48 && mobile.action.height>=48);
   assert.ok(mobile.stick.top>=mobile.canvas.bottom && mobile.stick.bottom<=mobile.height,JSON.stringify(mobile));
+  assert.ok(mobile.clock.width > 45 && mobile.clock.right <= mobile.width);
   const beforeMenu = await livePosition();
   const tap = async selector => {
     const point = await centerOf(selector);
@@ -463,36 +501,100 @@ test("S20–S29 Chromium campaign, level selection, object transfer, paint, touc
   assert.match((await hud()).cue,/pick up amber/);
   await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[stick,action]});
   await frame(1);assert.match((await hud()).carry,/Carrying amber/);
-  await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  await send("Input.dispatchTouchEvent",{type:"touchCancel",touchPoints:[]});
   await frame(1);const stopped=await livePosition();await frame(5);
   const still=await livePosition();assert.equal(still.screenX,stopped.screenX);assert.equal(still.screenY,stopped.screenY);
-  await screenshot("snapback-third-mobile-portrait.png");
-  await send("Emulation.setDeviceMetricsOverride",{width:844,height:390,deviceScaleFactor:2,mobile:true});
+  await screenshot("snapback-fourth-mobile-portrait.png");
+  await send("Emulation.setDeviceMetricsOverride",{width:844,height:390,deviceScaleFactor:2,mobile:true,
+    screenOrientation:{type:"landscapePrimary",angle:90}});
   await frame(0);mobile=await layout();
   assert.ok(mobile.stick.top>=mobile.canvas.bottom && mobile.stick.bottom<=mobile.height,JSON.stringify(mobile));
+  assert.ok(mobile.clock.width > 45 && mobile.clock.right <= mobile.width);
   assert.match((await hud()).carry,/Carrying amber/,"rotation preserves inventory");
+  const touchWalk = async (x, y, ticks) => {
+    await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ id: 4, x, y }] });
+    await frame(ticks);
+    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await frame(1);
+  };
+  await touchWalk(mobile.stick.left + 4, (mobile.stick.top + mobile.stick.bottom) / 2, 24);
+  await touchWalk((mobile.stick.left + mobile.stick.right) / 2, mobile.stick.bottom - 4, 43);
+  assert.match((await hud()).cue, /rewind.*with cell/);
+  const rewindPoint = { id: 5, x: (mobile.action.left + mobile.action.right) / 2, y: (mobile.action.top + mobile.action.bottom) / 2 };
+  await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [rewindPoint] });
+  await frame(1);
+  await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  assert.match((await hud()).carry, /Carrying amber/);
+  assert.match((await hud()).clock, /^-/);
   const restartPoint={id:3,x:(mobile.restart.left+mobile.restart.right)/2,y:(mobile.restart.top+mobile.restart.bottom)/2};
   await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[restartPoint]});await frame(1);
   await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
   assert.equal((await hud()).status,"Entering");
   await frame(0);await frame(18);assert.equal((await hud()).carry,"");
-  await screenshot("snapback-third-mobile-landscape.png");
+  await screenshot("snapback-fourth-mobile-landscape.png");
+  await tap("#open-levels");
+  await tap(`.level-tile:nth-child(${objectIndex + 1})`);
+  await waitPlaying("Object Portal");
+  mobile = await layout();
+  const midX = (mobile.stick.left + mobile.stick.right) / 2;
+  const midY = (mobile.stick.top + mobile.stick.bottom) / 2;
+  const touchInteract = async () => {
+    const point = await centerOf("#touch-interact");
+    await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+    await frame(1);
+    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  await touchWalk(midX, mobile.stick.bottom - 4, 43);
+  await touchWalk(mobile.stick.right - 4, midY, 49);
+  assert.match((await hud()).cue, /pick up amber/);
+  await touchInteract();
+  assert.match((await hud()).carry, /Carrying amber/);
+  await touchWalk(mobile.stick.right - 4, midY, 56);
+  assert.match((await hud()).cue, /send amber through the portal/);
+  await touchInteract();
+  assert.match((await hud()).cue, /delivered to the portal output/);
+  assert.equal((await hud()).carry, "");
   await send("Emulation.setTouchEmulationEnabled",{enabled:false});
   await resize(1280);await frame(0);
   await loadPage("The Crossing",new URL(otherPrefix,url).href);
   const otherKey='snapback:progress:v2:'+otherPrefix;
   assert.equal((await evaluate('JSON.parse(localStorage.getItem('+JSON.stringify(otherKey)+'))')).activeRoomId,"crossing");
-  assert.equal((await checkpoint()).activeRoomId,"power-up");
+  assert.equal((await checkpoint()).activeRoomId,"object-time-machine");
   await setCheckpoint("{bad json");await loadPage("The Crossing",url);
   await setCheckpoint(JSON.stringify(progress("unknown-room", ["unknown-room"])));await loadPage("The Crossing");
   const {identifier}=await send("Page.addScriptToEvaluateOnNewDocument",{source:'Object.defineProperty(window,"localStorage",{get(){throw new Error("storage denied")}})'});
   await loadPage("The Crossing");
   await send("Page.removeScriptToEvaluateOnNewDocument",{identifier});
   assert.deepEqual(runtimeFailures,[]);
-  assert.deepEqual([...served].sort(),[...files].sort());
+  for (const filename of ["index.html", "styles.css", "assets/lab-floor.png", "js/main.js", "js/clock.js",
+    "js/platforms.js", "js/rooms/objectTimeMachine.js", "js/rooms/pitCrossing.js", "js/rooms/platePoweredPit.js"]) {
+    assert.ok(served.has(filename), `browser loaded ${filename} from the build under the project prefix`);
+  }
+  assert.ok(!served.has("js/object-transfer.js"), "production no longer loads the old transfer module");
   omitArtwork=true;await loadPage("The Crossing");
   assert.ok(missingArtworkRequests>0);
   assert.equal((await hud()).status,"Playing");
+  omitArtwork = false;
+  preview = await authorPreviewFixture(t);
+  await loadPage("The Crossing Preview", new URL(authorPrefix, url).href);
+  await click("#open-levels");
+  assert.match((await grid()).tiles.at(-1).label, /^24\. Author Preview/);
+  await click(".level-tile:last-child");
+  await waitPlaying("Author Preview");
+  assert.equal((await hud()).level, "Room 24 of 24");
+  const authoredStart = await livePosition();
+  await move("E", 10);
+  assert.ok((await livePosition()).screenX > authoredStart.screenX);
+  await preview.breakPlateLink();
+  await send("Page.reload", { ignoreCache: true });
+  let startupError;
+  for (let poll = 0; poll < 100; poll++) {
+    startupError = await hud().catch(() => undefined);
+    if (startupError?.status === "Startup error") break;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  assert.equal(startupError?.status, "Startup error");
+  assert.match(startupError?.details, /crossing \/ plates\.0\.doorId/);
   t.diagnostic("Chrome touch emulation covers portrait, landscape, multi-touch, cancel/release and restart. Physical iOS Safari and Android devices remain a human playtest check.");
   await cdp.send("Browser.close").catch(()=>{});
 });

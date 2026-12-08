@@ -1,5 +1,22 @@
 # Snapback unit testing report
 
+## Post Fourth Playtest unit run (R50–R56)
+
+**Run date** December 8, 2026
+
+**Result** 182 passed, 0 failed, 0 skipped. The TypeScript and static asset build passed.
+
+The initial aggregate passed 177 of 181 checks. Three campaign fixtures still followed the old object booth route or lacked routes for the two new deck rooms. One timeline fixture assumed a failed landing appended the activation boundary. Updated the route fixtures and the expected committed history. Updated hand-authored snapshots to include item state and replaced the historical object arrival test with checks for spatial transfer and carried rewind.
+
+After the component stage found unnecessary empty platform state in ordinary rooms, the build and full unit suite were rerun. All 182 passed again.
+
+- **U01/U02/U10/U11, R50–R52.** Checked signed clock rounding at zero and minute boundaries, session clock projection, stable room ordering, tile helpers, and selection data for a copied room. Pointer dispatch is covered in I27 and on the shipped page in S30.
+- **U03/U05/U07/U08, R53–R54.** Checked swept diagonal falls, the scaled shore allowance at 32 and 33 world units, pre-entry and disabled deck states, stopping partway through a tick, and carry only between boarding and dismount. A changed deck trajectory rejects a recorded ride.
+- **U04–U07/U09, R55–R56.** Checked distinct item lineage, restoring an earlier item birth once after a second rewind, retiring only the departing version, clean restart, and exact portal payload identity. Occupied output and incorrect item type leave the item in the sender's hands.
+- **Campaign.** All 23 intended routes cleared in simulation. The Object Portal route uses the marked output and the separate avatar passage. The deck routes board, ride, and dismount. The plate route holds the switch in a replay after rewinding.
+
+Reproduce with `npm run build` and `node --test --test-isolation=none --test-reporter=tap tests/*.test.mjs`. See [fourth playtest cases](tests/fourth-playtest.test.mjs), [clock and authoring cases](tests/r50-r52-unit.test.mjs), and [campaign routes](tests/current-campaign.test.mjs).
+
 ## Post Third Playtest unit run (R42–R49)
 
 **Run date** December 7, 2026
@@ -8,7 +25,7 @@
 
 The initial run reported 148 passed and 9 failed, including a suite that stopped while loading an invalid room asset. The object booth was relocated to keep its interaction reach separate from the avatar booth. Startup fixtures now supply a browser location, the completion view fixture records its clear, and the activation and artwork checks use half overlap and current puzzle labels.
 
-[Third playtest unit checks](tests/third-playtest.test.mjs) cover authored paint regions and booth clearance, the half overlap threshold, numbered lock states, version 1 checkpoint migration, and preserving the original cell ID while rejecting a missing sender or blocked tray. [Current campaign routes](tests/current-campaign.test.mjs) clear all 21 production rooms. The revised routes use the recessed machine and plate in Return Route, the far machine and held plate in Bridge Relay, and the full send, rewind, retrieval and installation sequence in Object Time Machine.
+[Third playtest unit checks](tests/third-playtest.test.mjs) covered authored paint regions, the half overlap threshold, numbered lock states, and version 1 checkpoint migration. The earlier object booth tests also verified original cell identity and rejected a missing sender or blocked tray. R56 later replaced those cases. The campaign routes cleared all 21 rooms in this run, including the recessed machine in Return Route, the far machine in Bridge Relay, and the send and retrieval sequence in Object Time Machine.
 
 Timing probes showed that a cardinal approach to the object room bridge could miss the replay after a 10-second rewind. The avatar rewind is now 11 seconds. Bridge Relay's relocated machine made its prior 22-second rewind leave a long idle interval; the duration is now 10 seconds. The Return Route fixture approaches the plate gate below the one-way passage and aligns with the wall opening after crossing.
 

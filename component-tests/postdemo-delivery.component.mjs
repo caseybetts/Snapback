@@ -9,6 +9,8 @@ import { installHost } from '../dist/js/host.js';
 import { KeyboardInput } from '../dist/js/input.js';
 import { firstRoom, loadLevelPack } from '../scripts/baseline-fixtures.mjs';
 import { levelAsset } from '../scripts/baseline-fixtures.mjs';
+import { loadLevelPack as loadProduction } from '../dist/js/levels.js';
+import { levelAsset as productionAsset } from '../dist/js/rooms.js';
 import { createSession } from '../dist/js/session.js';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -127,7 +129,7 @@ test('I13 built site and its full runtime graph stay beneath an isolated reposit
     const pathname = new URL(request.url, 'http://localhost').pathname;
     if (!pathname.startsWith('/Snapback/')) { response.writeHead(404).end(); return; }
     const relative = pathname.slice('/Snapback/'.length) || 'index.html';
-    if (!/^(index\.html|styles\.css|assets\/lab-floor\.png|js\/[a-z0-9-]+\.js)$/.test(relative)) { response.writeHead(404).end(); return; }
+    if (!/^(index\.html|styles\.css|assets\/lab-floor\.png|js\/(?:rooms\/)?[a-zA-Z0-9-]+\.js)$/.test(relative)) { response.writeHead(404).end(); return; }
     try {
       const body = await readFile(resolve(root, relative));
       const type = relative.endsWith('.png') ? 'image/png' : relative.endsWith('.js') ? 'text/javascript; charset=utf-8' : relative.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/html; charset=utf-8';
@@ -155,7 +157,7 @@ test('I13 built site and its full runtime graph stay beneath an isolated reposit
       const response = await fetch(url);
       assert.equal(response.status, 200, `runtime resource resolves under mount: ${url.pathname}`);
       const source = await response.text();
-      for (const [, relative] of source.matchAll(/from\s+["'](\.\/[^"']+\.js)["']/g)) pending.push(new URL(relative, url));
+      for (const [, relative] of source.matchAll(/from\s+["'](\.\.?\/[^"']+\.js)["']/g)) pending.push(new URL(relative, url));
     }
     assert.ok(visited.size >= 10, 'the complete browser module graph was served from the mount');
     const artUrl = new URL('../assets/lab-floor.png', new URL(mainPath, base));
@@ -166,10 +168,10 @@ test('I13 built site and its full runtime graph stay beneath an isolated reposit
     assert.equal((await fetch(new URL('/assets/lab-floor.png', base))).status, 404, 'mount has no asset at origin root');
     assert.equal((await fetch(new URL('js/missing.js', base))).status, 404);
 
-    const pack = loadLevelPack(levelAsset);
+    const pack = loadProduction(productionAsset);
     assert.equal(pack.ok, true);
-    assert.equal(pack.value.rooms.length, 20);
+    assert.equal(pack.value.rooms.length, 23);
     assert.equal(pack.value.rooms[0].title, 'The Crossing');
-    assert.deepEqual(pack.value.rooms.map(room => room.id), levelAsset.order, 'the served runtime starts with the declared full campaign sequence');
+    assert.deepEqual(pack.value.rooms.map(room => room.id), productionAsset.order, 'the served runtime starts with the declared full campaign sequence');
   } finally { server.close(); await once(server, 'close'); }
 });

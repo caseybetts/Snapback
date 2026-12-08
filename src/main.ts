@@ -26,7 +26,10 @@ function start(): void {
 
   const loaded = loadLevelPack(levelAsset);
   if (!loaded.ok) {
-    showError(loaded.error.map(item => item.message).join("\n"));
+    showError(loaded.error.map(item => {
+      const location = [item.roomId, item.field].filter(Boolean).join(" / ");
+      return location ? `${location}: ${item.message}` : item.message;
+    }).join("\n"));
     return;
   }
   const pack = loaded.value;

@@ -1,5 +1,24 @@
 # Snapback system testing report
 
+## Post Fourth Playtest system run (R50–R56)
+
+**Run date** December 8, 2026
+
+**Result** 16 passed, 0 failed, 0 skipped. The build, 182 unit checks, and 60 component checks passed before the system run. Chrome/158.0.8127.108 cleared all 23 production rooms with trusted keyboard events on the built site served beneath `/Snapback/`.
+
+| Check | Result |
+|---|---|
+| S30 | The built site loaded through both the local server and a repository path. Chromium touch emulation moved with the joystick, used Interact with a second finger, released on cancellation, rotated with inventory intact, opened and closed Levels, rewound with an item, sent through a portal and restarted. The clock and touch controls fit in the inspected 390 × 844 and 844 × 390 CSS pixel captures. Physical Pixel Chrome and iOS Safari were unavailable. The reported Pixel issue remains unverified. |
+| S31 | The clock read 00:00 on entry and restart, showed signed time after rewinding, crossed zero, and held while Levels, failure and exit walk-off paused world time. |
+| S32 | Copied the source to an isolated folder, changed The Crossing's plate position, added a new room from Pulse Chamber, registered and built it, then launched and moved in room 24 through Levels. Breaking the plate link in the copy caused a startup diagnostic naming the room and field. The production campaign still uses its original stable IDs. |
+| S33 | Reached an unsupported pit by keyboard, confirmed an attributed fall and frozen clock, and restarted. The moving deck route and the plate-powered replay route both cleared in Chromium. Component checks also verified freeze at a changed recorded ride. |
+| S34 | The shipped page rewound with a carried cell through touch input and retained inventory after the clock jumped to negative time. The unit and component runs verified coexistence, a second item birth, exact retirement, and failure when a replay brought the wrong version. |
+| S35 | The shipped page sent and retrieved the cell from Object Portal and completed the room. Touch also sent the cell. The production session replayed the same send at its original tick after rewinding. Component checks covered repeat sends, restoring before and after transfer, and an occupied output. |
+
+The local server previously rejected the new nested room modules. Its allowlist now serves those resources, and the delivery check follows the shipped import graph. The first system invocation passed 15 checks and was blocked from launching headless Chromium by the process sandbox. The authorized rerun passed all 16. No gameplay defects appeared in the browser rerun.
+
+Reproduce with `node --test --test-isolation=none --test-reporter=tap system-tests/*.system.mjs` after the build, unit and component runs. Run the current local server and set `SNAPBACK_TEST_URL` to its URL for delivery checks. The [browser suite](system-tests/postdemo-browser.system.mjs) creates a separate repository path mount. Human playtesting and physical mobile verification are pending.
+
 ## Post Third Playtest system run (R42–R49)
 
 **Run date** December 7, 2026
@@ -16,7 +35,7 @@
 
 The process sandbox blocked headless Chrome from starting. The authorized browser run exposed a fixture assumption that a replay would already be visible after a rewind to negative time. The corrected check uses the pre-entry countdown and confirms the room keeps stepping during the pulse. After correction the full browser run passed. Portrait and landscape Chrome captures showed the playable floor and controls without overlap.
 
-Run `node --test --test-isolation=none --test-reporter=tap system-tests/*.system.mjs` after the unit and component suites pass. Start the local static server and point SNAPBACK_TEST_URL at that server for delivery checks. The [browser harness](system-tests/postdemo-browser.system.mjs) starts its own repository path mount. The [repeat rewind check](system-tests/third-playtest.system.mjs) can also run on its own without Chrome.
+The browser harness used a repository path mount. The S28 repeat rewind case was retired when R56 replaced the object booth. The current [portal replay check](system-tests/fourth-playtest.system.mjs) exercises ordinary room history without Chrome.
 
 Physical iOS Safari and Android Chrome checks and human assessment of timing, readability and puzzle difficulty remain for playtesting.
 

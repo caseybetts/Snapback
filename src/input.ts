@@ -1,6 +1,6 @@
 import { TICK_RATE, type Direction, type PlayerCommand, type SessionTransition } from "./types.js";
 
-export type GameplayCode = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "Space" | "KeyR" | "KeyW" | "KeyA" | "KeyS" | "KeyD" | "TouchAction";
+export type GameplayCode = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "Space" | "KeyR" | "KeyW" | "KeyA" | "KeyS" | "KeyD" | "TouchAction" | "TouchRestart";
 
 export interface KeyboardEventLike {
   readonly code: string;
@@ -29,7 +29,7 @@ export interface KeyboardPort {
   captureKey(event: KeyboardEventLike, hostUs: number): KeyEventRecord | null;
 }
 
-const CODES = new Set<GameplayCode>(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyR", "KeyW", "KeyA", "KeyS", "KeyD", "TouchAction"]);
+const CODES = new Set<GameplayCode>(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyR", "KeyW", "KeyA", "KeyS", "KeyD", "TouchAction", "TouchRestart"]);
 const ARROWS = new Set<GameplayCode>(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD"]);
 
 /** Captures physical keys immediately and assigns them to deterministic simulation boundaries. */
@@ -60,7 +60,7 @@ export class KeyboardInput implements KeyboardPort {
   }
 
   enqueueHostEvent(event: KeyEventRecord): void {
-    if (event.code === "KeyR") {
+    if (event.code === "KeyR" || event.code === "TouchRestart") {
       if (event.down) this.restartEdge = true;
       return;
     }

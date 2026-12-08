@@ -153,7 +153,7 @@ test("I16 taking the courier's cell causes a frozen item failure without committ
   assert.ok(view.failure.targetRect);
   assert.deepEqual(view.failure.snapshot.cells, previous.cells);
   assert.deepEqual(view.failure.snapshot.doors, previous.doors);
-  assert.match(scene(session).detail, /recorded interaction with cell amber-cell failed/);
+  assert.match(scene(session).detail, /recorded interaction with the cell failed/);
   assert.equal(scene(session).interactionCue, "");
   assert.equal(scene(session).carryText, "");
   assert.equal(session.restart(), "restarted");

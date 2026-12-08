@@ -1,5 +1,24 @@
 # Snapback component testing report
 
+## Post Fourth Playtest component run (R50–R56)
+
+**Run date** December 8, 2026
+
+**Result** 60 passed, 0 failed, 0 skipped. The full unit suite passed before component verification and passed again after the platform state fix.
+
+The first pass of the 49 retained cases reported 12 failures. The fixtures omitted item state, expected the former empty-hands rule, served only flat module names, used the old item failure text, dispatched pointer release to the wrong listener, or expected a failed rewind to append an activation boundary. Updated those fixtures. Removed obsolete I26 booth semantics. The new I30 check also found empty platform state attached to ordinary rooms. The runtime now allocates that state only when a room has decks.
+
+| Check | Result |
+|---|---|
+| I27 | Pointer ownership, movement with a second-pointer action, cancellation, capture fallback, rotation, blur and Levels were verified through the real host and input queue. The packaged module graph resolved beneath the repository and local prefixes. |
+| I28 | Entry starts at 00:00. The display follows the committed rewind tick, holds in Levels and on failure, and resets on restart. |
+| I29 | The production registry and a new tile-authored room passed the shared loader. Existing order and IDs were preserved, geometry scaled once, and bad references identified the room and field. |
+| I30 | Both platform routes rode and cleared, the plate route restored pre-entry state, and a changed deck trajectory produced an attributed replay failure. Restart restores the initial deck positions. |
+| I31 | A carried rewind introduced an independent version, preserved the past holder, and survived another branch. A wrong version at a recorded terminal froze before consuming either item. |
+| I32 | Production preserves item identity through a portal transfer. A separate room replayed reuse of the same input and output and restored history before and after both sends. An occupied output rejected a live send and froze a recorded sender with portal attribution. |
+
+Reproduce with `node --test --test-isolation=none --test-reporter=tap component-tests/*.component.mjs` after the build and unit run. See [fourth playtest component cases](component-tests/post-fourth-playtest.component.mjs) and [conflict cases](component-tests/fourth-playtest-conflicts.component.mjs).
+
 ## Post Third Playtest component run (R42–R49)
 
 **Run date** December 7, 2026

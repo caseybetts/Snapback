@@ -51,7 +51,7 @@ function injectAtCurrentTick(session, tracks) {
   const held = heldPlates(a.room, roster);
   const state = reconcileDoors(a.room, a.snapshot, roster, held);
   a.avatars = roster;
-  a.snapshot = { tick: a.tick, ...state };
+  a.snapshot = { ...a.snapshot, ...state };
   a.history.snapshots.set(a.tick, a.snapshot);
 }
 

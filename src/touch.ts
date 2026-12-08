@@ -1,7 +1,7 @@
 import type { Direction } from "./types.js";
 import type { KeyboardPort } from "./input.js";
 
-export function installTouch(input: KeyboardPort, nowUs: () => number): { reset(): void; dispose(): void } {
+export function installTouch(input: KeyboardPort, nowUs: () => number, onTouchStart?: () => void): { reset(): void; dispose(): void } {
   const joystick = document.getElementById("joystick");
   const action = document.getElementById("touch-interact");
   const restart = document.getElementById("touch-restart");
@@ -26,36 +26,45 @@ export function installTouch(input: KeyboardPort, nowUs: () => number): { reset(
     joystick.style.setProperty("--stick-x", x * factor + "px");
     joystick.style.setProperty("--stick-y", y * factor + "px");
   };
-  const clear = () => {
-    for (const [element, pointerId] of owners) {
+  const release = (element: HTMLElement, pointerId: number) => {
+    if (owners.get(element) !== pointerId) return;
+    owners.delete(element);
+    if (element === joystick) {
+      input.setTouchDirection?.("idle", nowUs());
+      joystick.style.setProperty("--stick-x", "0px");
+      joystick.style.setProperty("--stick-y", "0px");
+    } else send(element === action ? "TouchAction" : "TouchRestart", false);
+    try {
       if (element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
+    } catch {
+      // The browser may end the pointer before lifecycle cleanup runs.
     }
-    owners.clear();
-    input.setTouchDirection?.("idle", nowUs());
-    send("TouchAction", false); send("KeyR", false);
-    joystick.style.setProperty("--stick-x", "0px"); joystick.style.setProperty("--stick-y", "0px");
   };
+  const clear = () => {
+    for (const [element, pointerId] of owners) release(element, pointerId);
+  };
+  const endPointer = (event: PointerEvent) => {
+    for (const [element, pointerId] of owners) if (pointerId === event.pointerId) release(element, pointerId);
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", endPointer);
+  document.addEventListener("pointercancel", endPointer);
   for (const element of [joystick, action, restart]) {
-    const release = (event: PointerEvent) => {
-      if (owners.get(element) !== event.pointerId) return;
-      owners.delete(element);
-      if (element === joystick) {
-        input.setTouchDirection?.("idle", nowUs());
-        element.style.setProperty("--stick-x", "0px"); element.style.setProperty("--stick-y", "0px");
-      } else send(element === action ? "TouchAction" : "KeyR", false);
-    };
     const down = (event: PointerEvent) => {
-      event.preventDefault();
       if (owners.has(element)) return;
-      owners.set(element, event.pointerId); element.setPointerCapture(event.pointerId);
-      if (element === joystick) move(event); else send(element === action ? "TouchAction" : "KeyR", true);
+      event.preventDefault();
+      onTouchStart?.();
+      owners.set(element, event.pointerId);
+      // The document listeners also observe events if capture is unavailable.
+      try { element.setPointerCapture(event.pointerId); } catch {}
+      if (element === joystick) move(event); else send(element === action ? "TouchAction" : "TouchRestart", true);
     };
     const listen = (name: string, handler: (event: PointerEvent) => void) => {
       element.addEventListener(name, handler as EventListener);
       disposers.push(() => element.removeEventListener(name, handler as EventListener));
     };
-    listen("pointerdown", down); listen("pointermove", move);
-    listen("pointerup", release); listen("pointercancel", release); listen("lostpointercapture", release);
+    listen("pointerdown", down);
+    listen("lostpointercapture", event => release(element, event.pointerId));
   }
   window.addEventListener("blur", clear);
   const onVisibility = () => { if (document.visibilityState === "hidden") clear(); };
@@ -63,5 +72,8 @@ export function installTouch(input: KeyboardPort, nowUs: () => number): { reset(
   return { reset: clear, dispose() {
     clear(); disposers.forEach(dispose => dispose()); window.removeEventListener("blur", clear);
     document.removeEventListener("visibilitychange", onVisibility);
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", endPointer);
+    document.removeEventListener("pointercancel", endPointer);
   } };
 }

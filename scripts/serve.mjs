@@ -8,7 +8,7 @@ const hostname = "127.0.0.1";
 const server = createServer(async (request, response) => {
   const path = (request.url ?? "").split("?", 1)[0];
   const supported = path === "/" || path === "/index.html" || path === "/styles.css" ||
-    path === "/assets/lab-floor.png" || /^\/js\/[a-z0-9-]+\.js$/.test(path);
+    path === "/assets/lab-floor.png" || /^\/js\/(?:rooms\/)?[a-zA-Z0-9-]+\.js$/.test(path);
   if (!supported) {
     response.writeHead(404).end();
     return;

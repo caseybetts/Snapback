@@ -1,6 +1,6 @@
 import { scaleRoom, scalePoint, scaleRect } from "./coordinates.js";
 import { shutterPhase } from "./puzzles.js";
-import { selectInteraction } from "./interactions.js";
+import { cellDefinition, heldItemId, selectInteraction } from "./interactions.js";
 import { TICK_RATE, type AvatarPose, type CellLocation, type ObjectId, type Rect, type RoomDefinition, type RoomSnapshot,
   type SessionMode, type SessionView, type Tick } from "./types.js";
 import type { InteractionChoice } from "./interactions.js";
@@ -8,7 +8,7 @@ import type { InteractionChoice } from "./interactions.js";
 export interface Viewport { readonly width: number; readonly height: number; readonly pixelRatio?: number }
 export interface SceneAvatar { readonly id: number; readonly role: "live" | "replay"; readonly x: number; readonly y: number; readonly halfWidth: number; readonly halfHeight: number }
 export interface SceneDoor { readonly id: string; readonly rect: Rect; readonly open: boolean; readonly deferred: boolean }
-export interface ScenePassage { readonly id: string; readonly rect: Rect; readonly direction: Exclude<RoomDefinition["passages"][number]["allowedDirection"], "idle"> }
+export interface ScenePassage { readonly id: string; readonly rect: Rect; readonly direction: RoomDefinition["passages"][number]["allowedDirection"]; readonly emptyHands?: boolean }
 export interface SceneRelay { readonly id: string; readonly rect: Rect; readonly latched: boolean }
 export interface SceneBridge { readonly id: string; readonly rect: Rect; readonly occupied: boolean; readonly collapsed: boolean }
 export interface SceneShutter { readonly id: string; readonly rect: Rect; readonly open: boolean; readonly deferred: boolean; readonly phaseProgress: number | null }
@@ -35,8 +35,7 @@ export interface RenderScene {
   readonly status: string;
   readonly detail: string;
   readonly machineReady: boolean;
-  readonly objectBoothReady?: boolean;
-  readonly objectBoothUsed?: boolean;
+  readonly readyPortalId?: ObjectId;
   readonly interactionCue: string;
   readonly carryText: string;
   readonly rewindDuration: string;
@@ -64,19 +63,20 @@ export function formatDuration(ticks: Tick, rateHz = TICK_RATE): string {
   return `${approximate ? "≈" : ""}${label}`;
 }
 
-function carriedType(room: RoomDefinition, cells: Readonly<Record<ObjectId, CellLocation>>, actor?: AvatarPose): string {
+function carriedType(room: RoomDefinition, snapshot: RoomSnapshot, actor?: AvatarPose): string {
   if (!actor) return "";
-  const carried = Object.entries(cells).find(([, location]) => location.kind === "carried" && location.avatarId === actor.id);
-  return carried ? room.cells.find(cell => cell.id === carried[0])?.type ?? "cell" : "";
+  const carried = heldItemId(snapshot.cells, actor.id);
+  return carried ? cellDefinition(room, carried, snapshot.cellVersions)?.type ?? "cell" : "";
 }
 
-function interactionCue(choice: InteractionChoice | undefined, room: RoomDefinition): string {
+function interactionCue(choice: InteractionChoice | undefined, room: RoomDefinition, snapshot: RoomSnapshot): string {
   if (!choice) return "";
-  if (choice.kind === "rewind") return `Space / Interact · rewind ${formatDuration(room.machine.rewindTicks)}`;
-  if (choice.kind === "send" && room.objectBooth) return `Space / Interact · send ${room.objectBooth.accepts} cell back ${formatDuration(room.objectBooth.rewindTicks)}`;
-  if (choice.kind === "pickup") return `Space / Interact · pick up ${room.cells.find(cell => cell.id === choice.itemId)?.type ?? "cell"}`;
-  if (choice.kind === "install") return `Space / Interact · install ${room.cells.find(cell => cell.id === choice.itemId)?.type ?? "cell"}`;
-  if (choice.kind === "drop") return `Space / Interact · drop ${room.cells.find(cell => cell.id === choice.itemId)?.type ?? "cell"}`;
+  if (choice.kind === "rewind") return `Space / Interact · rewind ${formatDuration(room.machine.rewindTicks)}${choice.itemId ? " with cell" : ""}`;
+  const type = "itemId" in choice ? cellDefinition(room, choice.itemId, snapshot.cellVersions)?.type ?? "cell" : "cell";
+  if (choice.kind === "portal") return `Space / Interact · send ${type} through the portal`;
+  if (choice.kind === "pickup") return `Space / Interact · pick up ${type}`;
+  if (choice.kind === "install") return `Space / Interact · install ${type}`;
+  if (choice.kind === "drop") return `Space / Interact · drop ${type}`;
   if (choice.kind === "hold") return choice.reason ?? "Step outside to drop or use the cell.";
   return choice.kind === "none" ? choice.reason : "";
 }
@@ -84,9 +84,7 @@ function interactionCue(choice: InteractionChoice | undefined, room: RoomDefinit
 function selectViewInteraction(view: SessionView): InteractionChoice | undefined {
   const live = view.avatars.find(avatar => avatar.role === "live");
   if (view.mode !== "playing" || !live) return undefined;
-  return selectInteraction(view.room, view.snapshot.cells, live, {
-    tick: view.tick + 1, transfer: view.objectTransfer, sendIssue: () => view.objectSendIssue,
-  });
+  return selectInteraction(view.room, view.snapshot.cells, live, view.snapshot.cellVersions);
 }
 
 export function buildScene(view: SessionView, viewport: Viewport): RenderScene {
@@ -94,6 +92,8 @@ export function buildScene(view: SessionView, viewport: Viewport): RenderScene {
   if (scale === 1) return buildWorldScene(view, viewport);
   const convertAvatar = (avatar: AvatarPose): AvatarPose => ({ ...avatar, position: scalePoint(avatar.position, 1 / scale) });
   const convertSnapshot = (snapshot: RoomSnapshot): RoomSnapshot => ({ ...snapshot,
+    platforms: snapshot.platforms ? Object.fromEntries(Object.entries(snapshot.platforms).map(([id, state]) => [id,
+      { ...state, position: scalePoint(state.position, 1 / scale), progress: state.progress / scale }])) : undefined,
     cells: Object.fromEntries(Object.entries(snapshot.cells).map(([id, location]) => [id,
       location.kind === "ground" ? { ...location, position: scalePoint(location.position, 1 / scale) } : location])) });
   const normalized: SessionView = { ...view, room: scaleRoom(view.room, 1 / scale),
@@ -117,7 +117,7 @@ function buildWorldScene(view: SessionView, viewport: Viewport, selected?: Inter
     playing: "Playing",
     "room-complete": "Room cleared",
     "game-complete": "Escaped",
-    broken: "Timeline broken",
+    broken: view.failure?.blockerKind === "pit" && view.failure.affectedRole === "live" ? "Fell into a pit" : "Timeline broken",
     diagnostic: "Simulation stopped",
   }[view.mode];
   let detail = "";
@@ -127,10 +127,14 @@ function buildWorldScene(view: SessionView, viewport: Viewport, selected?: Inter
     const actor = failure.affectedRole === "replay" ? `Replay ${failure.affectedId}` : "You";
     const blocker = failure.blockerKind === "avatar"
       ? (live?.id === failure.blockerId ? "the live avatar" : `replay ${failure.blockerId}`)
-      : failure.blockerKind === "item" ? (failure.blockerId === room.objectBooth?.id ? "the arrival tray" : `cell ${failure.blockerId}`)
+      : failure.blockerKind === "item" ? "the cell"
       : failure.blockerKind === "socket" ? `socket ${failure.blockerId}`
       : `a ${failure.blockerKind}`;
-    detail = failure.blockerKind === "item" || failure.blockerKind === "socket"
+    detail = failure.blockerKind === "pit"
+      ? `${actor} fell into a pit at ${formatTick(time)}. Press R or Restart to retry.`
+      : failure.blockerKind === "platform"
+      ? `${actor} could not follow the recorded path on the platform. Press R or Restart to retry.`
+      : failure.blockerKind === "item" || failure.blockerKind === "socket" || failure.blockerKind === "portal"
       ? `${actor}'s recorded interaction with ${blocker} failed at ${formatTick(time)}. ${failure.reason ? `${failure.reason} ` : ""}Press R or Restart to retry.`
       : `${actor} collided with ${blocker} at ${formatTick(time)}. Press R or Restart to retry.`;
   } else if (view.diagnostic) {
@@ -141,12 +145,6 @@ function buildWorldScene(view: SessionView, viewport: Viewport, selected?: Inter
     detail = !view.clearedRoomIds || view.clearedRoomIds.length === view.levelCount
       ? "You cleared every room. Press R or Restart to replay the final room."
       : "You cleared the final room. Open Levels to play other rooms.";
-  } else if (playing && view.objectTransfer?.phase === "pending") {
-    const arrival = view.objectTransfer.arrivalTick;
-    const latest = arrival + room.machine.rewindTicks;
-    detail = view.tick < latest
-      ? `Cell sent to the tray at ${formatTick(arrival)}. Use the avatar machine by ${formatTick(latest)} to retrieve it.`
-      : `The cell was sent to ${formatTick(arrival)}. The retrieval window has passed. Restart to try again.`;
   }
   return {
     room, snapshot: view.snapshot, viewport,
@@ -155,7 +153,7 @@ function buildWorldScene(view: SessionView, viewport: Viewport, selected?: Inter
       id: door.id, rect: door.rect, open: view.snapshot.doors[door.id]?.open ?? door.initialOpen,
       deferred: view.snapshot.doors[door.id]?.deferred ?? false,
     })),
-    passages: room.passages.map(({ id, rect, allowedDirection }) => ({ id, rect, direction: allowedDirection })),
+    passages: room.passages.map(({ id, rect, allowedDirection, emptyHands }) => ({ id, rect, direction: allowedDirection, emptyHands })),
     relays: room.relays.map(({ id, rect }) => ({ id, rect, latched: view.snapshot.latchedRelayIds.includes(id) })),
     bridges: room.bridges.map(({ id, rect }) => ({ id, rect,
       occupied: view.snapshot.bridges[id]?.occupied ?? false, collapsed: view.snapshot.bridges[id]?.collapsed ?? false })),
@@ -165,26 +163,26 @@ function buildWorldScene(view: SessionView, viewport: Viewport, selected?: Inter
       return { id: shutter.id, rect: shutter.rect, open: state?.open ?? (phase < shutter.openTicks),
         deferred: state?.deferred ?? false, phaseProgress: playing ? phase / shutter.periodTicks : null };
     }),
-    cells: room.cells.map(cell => {
-      const location = view.snapshot.cells[cell.id] ?? { kind: "ground" as const, position: cell.initialPosition };
-      if (location.kind === "ground") return { id: cell.id, type: cell.type, kind: location.kind, ...location.position };
+    cells: Object.entries(view.snapshot.cells).flatMap(([id, location]): SceneCell[] => {
+      const cell = cellDefinition(room, id, view.snapshot.cellVersions);
+      if (!cell) return [];
+      if (location.kind === "ground") return [{ id, type: cell.type, kind: location.kind, ...location.position }];
       if (location.kind === "installed") {
         const socket = room.sockets.find(candidate => candidate.id === location.socketId);
-        return { id: cell.id, type: cell.type, kind: location.kind, x: socket ? (socket.rect.left + socket.rect.right) / 2 : 0,
-          y: socket ? (socket.rect.top + socket.rect.bottom) / 2 : 0, socketId: location.socketId };
+        return socket ? [{ id, type: cell.type, kind: location.kind, x: (socket.rect.left + socket.rect.right) / 2,
+          y: (socket.rect.top + socket.rect.bottom) / 2, socketId: location.socketId }] : [];
       }
-      if (location.kind === "in-transit") return { id: cell.id, type: cell.type, kind: location.kind, x: 0, y: 0 };
       const carrier = avatars.find(avatar => avatar.id === location.avatarId);
-      return { id: cell.id, type: cell.type, kind: location.kind, x: carrier?.position.x ?? 0, y: carrier?.position.y ?? 0, avatarId: location.avatarId };
+      return carrier ? [{ id, type: cell.type, kind: location.kind, x: carrier.position.x, y: carrier.position.y, avatarId: location.avatarId }] : [];
     }),
     sockets: room.sockets.map(socket => ({ id: socket.id, rect: socket.rect, accepts: socket.accepts,
       occupiedBy: Object.entries(view.snapshot.cells).find(([, location]) => location.kind === "installed" && location.socketId === socket.id)?.[0] })),
     mode: view.mode, title: room.title, level: `Room ${view.levelIndex + 1} of ${view.levelCount}`,
     hint: playing ? room.hint : "", status, detail,
     machineReady: playing && !!live && interaction?.kind === "rewind",
-    objectBoothReady: interaction?.kind === "send", objectBoothUsed: !!view.objectTransfer,
-    interactionCue: interactionCue(interaction, room) || view.interactionNotice || "",
-    carryText: playing ? carriedType(room, view.snapshot.cells, live) : "",
+    readyPortalId: interaction?.kind === "portal" ? interaction.portalId : undefined,
+    interactionCue: view.interactionNotice || interactionCue(interaction, room, view.snapshot),
+    carryText: playing ? carriedType(room, view.snapshot, live) : "",
     rewindDuration: formatDuration(room.machine.rewindTicks),
     replayCount: String(avatars.filter(avatar => avatar.role === "replay").length),
     countdown: playing && view.tick < 0 ? formatTick(-view.tick) : "",
@@ -207,24 +205,32 @@ function drawRect(ctx: CanvasRenderingContext2D, rect: Rect, fill: string, strok
   if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 12; ctx.stroke(); }
 }
 
-function drawObjectBooth(ctx: CanvasRenderingContext2D, scene: RenderScene, cssScale: number): void {
-  const booth = scene.room.objectBooth;
-  if (!booth) return;
-  const { rect, output } = booth;
-  const accent = scene.objectBoothUsed ? "#ac9e8b" : scene.objectBoothReady ? "#fff5b5" : "#ffd77b";
-  drawRect(ctx, rect, scene.objectBoothReady ? "#77551f" : "#413122", accent);
-  const tray = { left: output.x - 56, right: output.x + 56, top: output.y - 56, bottom: output.y + 56 };
-  drawRect(ctx, tray, "#282538", "#ffd77b");
-  ctx.save();
-  ctx.fillStyle = accent;
-  ctx.font = `bold ${Math.max(36, 10 / cssScale)}px ui-monospace, monospace`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(scene.objectBoothUsed ? "SENT" : "SEND",
-    (rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2, rect.right - rect.left - 24);
-  ctx.textBaseline = "top";
-  ctx.fillText("TRAY", output.x, tray.bottom + 14);
-  ctx.restore();
+function drawPortals(ctx: CanvasRenderingContext2D, scene: RenderScene, cssScale: number): void {
+  for (const { id, rect, output } of scene.room.portals ?? []) {
+    const ready = scene.readyPortalId === id;
+    const accent = ready ? "#fff8bd" : typeColor(id);
+    drawRect(ctx, rect, ready ? "#77551f" : "#312944", accent);
+    const tray = { left: output.x - 60, right: output.x + 60, top: output.y - 60, bottom: output.y + 60 };
+    drawRect(ctx, tray, "#282538", accent);
+    ctx.save();
+    ctx.fillStyle = accent;
+    ctx.font = `bold ${Math.max(32, 9 / cssScale)}px ui-monospace, monospace`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("PORTAL IN", (rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2, rect.right - rect.left - 24);
+    ctx.textBaseline = "top";
+    ctx.fillText("PORTAL OUT", output.x, tray.bottom + 14);
+    ctx.restore();
+  }
+}
+
+function deckRect(scene: RenderScene, id: ObjectId): Rect | undefined {
+  const deck = scene.room.platforms?.find(platform => platform.id === id);
+  if (!deck) return undefined;
+  const position = scene.snapshot.platforms?.[id]?.position;
+  if (!position) return deck.rect;
+  return { left: position.x, top: position.y,
+    right: position.x + deck.rect.right - deck.rect.left, bottom: position.y + deck.rect.bottom - deck.rect.top };
 }
 
 function typeColor(type: string): string {
@@ -340,6 +346,16 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
   const tile = 256;
   for (let x = bounds.left; x <= bounds.right; x += tile) { ctx.beginPath(); ctx.moveTo(x, bounds.top); ctx.lineTo(x, bounds.bottom); ctx.stroke(); }
   for (let y = bounds.top; y <= bounds.bottom; y += tile) { ctx.beginPath(); ctx.moveTo(bounds.left, y); ctx.lineTo(bounds.right, y); ctx.stroke(); }
+  for (const pit of scene.room.pits ?? []) {
+    const r = pit.rect;
+    ctx.fillStyle = "#080d18";
+    ctx.fillRect(r.left, r.top, r.right - r.left, r.bottom - r.top);
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = "#c9885c";
+    ctx.setLineDash([38, 30]);
+    ctx.strokeRect(r.left, r.top, r.right - r.left, r.bottom - r.top);
+    ctx.setLineDash([]);
+  }
   for (const patch of scene.room.paintPatches ?? []) {
     drawRect(ctx, patch.rect, "#ffcc3977", "#ffe477");
     ctx.fillStyle = "#fff2b5"; ctx.font = "bold 35px ui-monospace, monospace"; ctx.textAlign = "center";
@@ -352,6 +368,15 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
     ctx.rotate(mark.angle); ctx.fillStyle = "#ffde70";
     ctx.beginPath(); ctx.ellipse(0, mark.rightFoot ? 18 : -18, 18, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   }
+  for (const deck of scene.room.platforms ?? []) {
+    const r = deckRect(scene, deck.id)!;
+    const enabled = deck.plateId === undefined || scene.snapshot.heldPlateIds.includes(deck.plateId);
+    const accent = deck.plateId === undefined ? "#97e3cb" : typeColor(deck.plateId);
+    drawRect(ctx, r, enabled ? "#416963" : "#3e4656", accent);
+    const centerY = (r.top + r.bottom) / 2;
+    ctx.fillStyle = accent;
+    for (let x = r.left + 45; x < r.right - 30; x += 86) ctx.fillRect(x, centerY - 9, 40, 18);
+  }
   drawRoomPerimeter(ctx, scene.room);
   for (const wall of scene.room.walls.filter(wall => !wall.id.startsWith("boundary-"))) drawRect(ctx, wall.rect, "#345369", "#52758c");
   for (const passage of scene.passages) {
@@ -360,6 +385,10 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
     const arrows: Record<ScenePassage["direction"], string> = { east: "→", west: "←", north: "↑", south: "↓" };
     ctx.fillStyle = "#a7fff2"; ctx.font = "bold 100px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(arrows[passage.direction], cx, cy);
+    if (passage.emptyHands) {
+      ctx.font = "bold 42px ui-monospace, monospace";
+      ctx.fillText("NO CARGO", cx, cy + 74, passage.rect.right - passage.rect.left - 10);
+    }
   }
   for (const bridge of scene.bridges) {
     const r = bridge.rect, cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
@@ -382,6 +411,10 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
     ctx.fillStyle = "#e4ffff"; ctx.font = "bold 44px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(held ? "ACTIVE" : "PLATE", (plate.rect.left + plate.rect.right) / 2, plate.rect.top + 42,
       plate.rect.right - plate.rect.left - 24);
+    if (scene.room.platforms?.some(deck => deck.plateId === plate.id)) {
+      ctx.fillStyle = typeColor(plate.id);
+      ctx.fillRect(plate.rect.left + 28, plate.rect.bottom - 30, plate.rect.right - plate.rect.left - 56, 12);
+    }
   }
   for (const relay of scene.relays) {
     const cx = (relay.rect.left + relay.rect.right) / 2, cy = (relay.rect.top + relay.rect.bottom) / 2;
@@ -428,7 +461,7 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
     ctx.fillStyle = "#f4edff"; ctx.font = "bold 32px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(occupied ? "FILLED" : socket.accepts.toUpperCase(), cx, cy, socket.rect.right - socket.rect.left - 28); ctx.restore();
   }
-  drawObjectBooth(ctx, scene, unitScale / dpr);
+  drawPortals(ctx, scene, unitScale / dpr);
   const booth = scene.room.machine.rect, bx = (booth.left + booth.right) / 2;
   if (scene.machineReady) {
     ctx.save(); ctx.shadowColor = "#cf9bff"; ctx.shadowBlur = 150;
@@ -442,7 +475,6 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
   const live = scene.avatars.find(a => a.role === "live");
   if (live) drawAvatar(ctx, live, true, fail?.affectedId === live.id);
   for (const cell of scene.cells) {
-    if (cell.kind === "in-transit") continue;
     if (cell.kind === "carried") {
       const carrier = scene.avatars.find(avatar => avatar.id === cell.avatarId);
       drawCell(ctx, cell, carrier ? carrier.x + carrier.halfWidth - 10 : cell.x, carrier ? carrier.y - carrier.halfHeight + 8 : cell.y);
@@ -462,7 +494,9 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
         : fail.blockerKind === "passage" ? scene.passages.find(p => p.id === fail.blockerId)
         : fail.blockerKind === "item" || fail.blockerKind === "socket" ? undefined
         : fail.blockerKind === "machine" ? scene.room.machine.id === fail.blockerId ? scene.room.machine : undefined : scene.room.walls.find(w => w.id === fail.blockerId);
-      if (solid) drawRect(ctx, solid.rect, "rgba(255,62,94,.18)", "#ff526f");
+      const hazard = fail.blockerKind === "pit" ? scene.room.pits?.find(pit => pit.id === fail.blockerId)?.rect
+        : fail.blockerKind === "platform" ? deckRect(scene, String(fail.blockerId)) : undefined;
+      if (solid || hazard) drawRect(ctx, hazard ?? solid!.rect, "rgba(255,62,94,.18)", "#ff526f");
       if (socket) drawRect(ctx, socket.rect, "rgba(255,62,94,.24)", "#ff526f");
       if (item) drawRect(ctx, { left: item.x - 58, right: item.x + 58, top: item.y - 58, bottom: item.y + 58 }, "rgba(255,62,94,.20)", "#ff526f");
     } else drawRect(ctx, { left: blockerAvatar.x - blockerAvatar.halfWidth - 26, right: blockerAvatar.x + blockerAvatar.halfWidth + 26, top: blockerAvatar.y - blockerAvatar.halfHeight - 26, bottom: blockerAvatar.y + blockerAvatar.halfHeight + 26 }, "rgba(255,62,94,.12)", "#ff526f");

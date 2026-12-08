@@ -1,6 +1,6 @@
 # Snapback unit design
 
-This design specifies the browser implementation units and their planned checks. Unit IDs inherit the component number. The Post Second Playtest section defines the R36–R41 target and takes precedence where it revises earlier contracts. [Requirements](Requirements.md) · [System design](SystemDesign.md) · [Component design](ComponentDesign.md)
+This design specifies the browser implementation units and their planned checks. Unit IDs inherit the component number. The Post Fourth Playtest section defines the R50–R56 target and takes precedence where it revises earlier contracts. [Requirements](Requirements.md) · [System design](SystemDesign.md) · [Component design](ComponentDesign.md)
 
 ## Build and simulation conventions
 
@@ -548,6 +548,8 @@ Build and test the checkpoint and display changes independently of inventory. Ad
 
 ## Post Third Playtest implementation units
 
+The Post Fourth Playtest units supersede the empty-hands activation rule and the R48 object transfer units below.
+
 These units implement [ComponentDesign section 11](ComponentDesign.md#11-post-third-playtest-component-contracts).
 
 ### U03.2, U04.4, U12.1, U01.1 and U10.2 Campaign grid (R43, R45)
@@ -589,3 +591,63 @@ In interactions.ts add a send choice for an in-reach compatible held cell at a r
 When the first eligible avatar rewind commits, arm the retained record and seal the sender's path and send receipt. Apply the delivery during landing validation if the destination equals arrival. Otherwise schedule it on the arrival boundary. In simulation.ts resolve replay ownership and placement from staged boundary state before the live action and puzzle reconciliation. Require the cell to be carried by the recorded sender, require a clear tray using the staged item and geometry state, and move it to ground under the same ID. Treat a failed check as a timeline contradiction with cell or tray attribution. Validate receipt ID, pose, and send tick during playback. A receipt requires no held cell because the verified earlier arrival already moved it. Future rewinds before arrival replay the event. Restoring at or after an already committed arrival uses the historical item state with no second application. Restart and room selection erase the attempt record.
 
 Planned checks include schema and scaling errors, incompatible and empty hands, carry interval boundaries, unavailable tray, atomic rejection, exact tick-zero and positive arrivals, successful retrieval from an earlier or exact landing, late rewind, arrival failure and freeze, single item identity, replay receipt, repeat rewind and restart. Trace I26 and S28.
+
+## Post Fourth Playtest implementation units
+
+These units implement [ComponentDesign section 12](ComponentDesign.md#12-post-fourth-playtest-component-contracts).
+
+### U01.1–U01.2, U02.3, U10.2 and U11.1 Mobile input and static delivery (R50)
+
+Start with the known Google Pixel and Chrome target. Distinguish missing startup assets, an obscured control, rejected pointer capture, a dropped input edge and a host that accepted the edge without stepping. Inspect the actual delivered page and asset requests, layout metrics and hit target, pointer lifecycle, and first movement command in that order. Compare the existing local build and repository prefix to separate deployment and client issues. In touch.ts track one owning pointer per control, map a joystick gesture to a direction, and send independent one-shot action and restart edges. Handle capture loss and capture failure without leaving stale ownership. In host.ts release touch ownership on Levels, focus or visibility loss, and viewport orientation changes. Rebase pending host input with the fixed-step clock. Preserve keyboard aliases and simultaneous pointer use.
+
+Plan checks for joystick dead zone and all sectors, ownership over multiple pointers, single edge per press, duplicate release, pointer cancellation and capture failure, modal/visibility/orientation cleanup, source independence, portrait/landscape hit targets, and repository-prefix paths. Trace I27 and S30.
+
+### U04.1, U04.4 and U10.2 Signed HUD clock (R51)
+
+In session.ts project the display tick from authoritative attempt state. Select zero while entering, the committed room tick during play, the failure boundary tick on failure, and the success tick during walk-off and completion. For an in-interval fall use the interval start boundary. Avoid deriving the display from the failure animation, replay age, wall time, or rewind destination preview. In presentation.ts use a pure formatter for signed room ticks. Divide by TICK_RATE. Round nonnegative ticks down and negative magnitudes up, split into minutes and seconds, and pad both to at least two digits. Place the digital value in the top DOM HUD with an accessible clock label. Do not announce every update as a live region.
+
+Plan checks for ticks -3601, -3600, -60, -59, -1, 0, 59, 60 and 3600, large minute values, transition/failure holds, phase resets and rewinds from both positive and negative time. Trace I28 and S31.
+
+### U03.1–U03.4 and U11.1 Production room authoring (R52)
+
+Replace the split production literals in rooms.ts and expansion-rooms.ts with typed source definitions grouped one per room and a central ordered registry. Extract common tile, point, rectangle, movement and edge-door helpers and apply common defaults in one place. Keep exceptional settings visible on their rooms. Use tile coordinates in author helpers and convert them to existing world units before pack validation. For timings use labeled seconds or ticks at the asset boundary. Keep rooms.ts as the production import facade for host and route consumers where useful. Keep pinned historical fixtures independent of the production sources.
+
+In levels.ts and coordinates.ts validate and scale each assembled asset using the existing path. Report missing/duplicate IDs, invalid coordinates, unsafe scaling and missing plate or portal references with room and field information. Author documentation explains editing a room in tile units, copying a small room with a new ID, placing it in order, and launching it through Levels. Preserve the stable room IDs and avoid copying a room ID into both the object and registry key when the registry can derive it.
+
+Plan checks for default expansion, custom overrides, order and stable numbers, missing/duplicate references, one-time scaling, readable validation messages, and a test-only room flowing through the authoring entry point. Trace I29 and S32.
+
+### U03.1/U03.4, U04–U08, U09.6 and U10.1–U10.2 Pit lanes and platforms (R53, R54)
+
+Add optional pit rectangles and deck definitions with stable IDs, pit link, rectangular footprint, axis-aligned start and end anchors, speed in world units per tick, and optional plate ID. Scale through coordinates.ts. Reject nonpositive speeds, out-of-bounds or overlapping lanes, blocked carry envelopes, invalid plate links, and unsafe authored floor anchors or item points. The deck must offer room to stand and be boardable from safe floor at both stops. Use a plate that controls the deck without requiring a linked door. Existing door-linked definitions keep their previous behavior.
+
+Initialize platform progress at the first stop with initial direction toward the second. Integrate from the committed state and split motion at a stop. Clamp at that stop and start the following tick in the reverse direction if enabled. A disabled tick preserves progress and direction. Negative ticks preserve initial platform geometry. Plate evaluation after boundary motion supplies the following interval's enable state. Store progress, direction and per-avatar ride contacts in immutable snapshots. Initial, negative and restored snapshots each supply the correct seeds.
+
+In geometry.ts derive support windows along a piecewise trajectory using exact fixed-point/rational comparisons. Outside pit interiors a foot point is on floor. Within a pit the point must lie on the moving deck or a 32-world-unit-or-smaller strip joining facing parallel shore/deck edges over their shared span. Tangency to a pit edge is safe. Track the earliest unsupported interval even if the avatar ends the tick on floor. Enter an actual deck footprint to attach. Add platform displacement only over attached segments and release it when leaving the deck. Apply walking relative to the deck while attached. Resolve movement segment endpoints in the existing fixed-point units and use rational comparisons for support, walls and avatar pairs. Sample the corresponding platform and avatars at a fall. Emit an attributed live pit failure or replay contradiction before action or success at an equal boundary. Paint and plates use the resolved world path and poses.
+
+In replay.ts retain resolved world segments plus rider platform ID and carry contribution over attached segments. During replay validate that the platform supplies those segments and that the path stays supported. Preserve recordings through branch replacement. In simulation.ts and session.ts validate safe restored landings and births before commit. In presentation.ts draw pits, deck positions, control links and a readable failure highlight from staged impact state or committed state as appropriate.
+
+Author two rooms after the single-replay lesson. For the first, require a full crossing on a running deck. In the second, put the sole enabling plate off the travel route and tune deck journey, rewind duration, and plate hold time so a recorded avatar keeps the deck running while the live avatar crosses. Plan a route proof for both, including exact stop, below/at/above tolerance, diagonal fall, idle carry, embark/disembark, platform freeze/resume, passage and pair collision, rewind while moving, invalid replay and restart. Trace I30 and S33.
+
+### U04.2–U04.4, U05.1–U05.2, U06.1–U06.3, U07.2–U07.3 and U09.4 Carried item rewind (R55)
+
+Retain authored IDs for initial instances. A new carried version uses an attempt-local ID derived from the incoming avatar ID in a namespace that cannot collide with authored IDs. Keep type and source instance lineage available by ID to interactions, sockets and the renderer. Snapshot authoritative current locations separately from lineage, and validate ownership against all current instances and the restored roster. Keep normal checks for a single payload per avatar and installed item per socket. An instance absent from the restored snapshot cannot be picked up or targeted before its birth.
+
+In interactions.ts return rewind at the existing half-overlap threshold even if the actor has a held instance. Select the outgoing payload from the post-replay, pre-rewind staged inventory. In session.ts prepare the incoming version and birth attachment, seal the outgoing terminal with its departing payload ID or explicit empty inventory, and reconstruct historical instance state and roster. Merge the incoming birth inventory with the destination scene, then validate landing. Commit only after all checks pass. Rejected commands or failed landings cannot allocate committed IDs, advance the rewind signal, mutate history, or alter the last valid inventory of any avatar.
+
+Store the incoming birth inventory in the avatar's track metadata, including when it later becomes a sealed replay. When replaying an earlier boundary, birth it once with its track. A restored snapshot at or after birth already contains the result of events committed through that boundary. Use reconstruction metadata to distinguish a committed birth from one due on the landing boundary, so a previously moved or retired instance is never recreated. After validating the terminal pose and exact held ID or empty state, retire the recorded avatar and departing instance in one boundary transaction. Keep the independently born version under its own ID. Preserve replay event ordering around simultaneous terminal and birth events.
+
+Plan checks for destination before acquisition, while historically carried, and after installation. Test multiple rewinds including before/at/after a previous birth, separate versions used in sockets or portals, wrong-version or missing terminal inventory, simultaneous births and terminals, failed landing atomicity, and no version residue on restart or room selection. Trace I31 and S34.
+
+### U03.1/U03.4, U05.1–U05.2, U06.1–U06.2, U07.2, U09.4 and U10.1 Object portal pair (R56)
+
+Replace the production object booth fields with optional directed pairs containing a stable ID, input rectangle, accepted item type and marked output point. Validate in-bounds full item footprint, safe fixed floor, compatible authored item and no ambiguous interaction overlap with a machine, socket, another input or auto pickup at the input. Keep outputs clear of other puzzle controls and entry/exit corridors.
+
+In interactions.ts prioritize machine first, then an in-reach portal for a compatible held instance, then ordinary item choices. An empty-handed avatar at the input sees what to bring. Reuse placement checks for occupancy by ground items at the output. A valid portal action changes only the exact carried instance to ground at the pair's output point. Keep the item with the sender on a rejected live action. Replay applies the recorded action using the recorded portal ID, instance ID and contact pose against staged state. Preserve deterministic ordering when simultaneous actions target an output. A rejected recorded action identifies the portal or blocking item. Placement uses normal snapshot and branch replacement behavior.
+
+Remove production dependencies on object-transfer.ts and its legacy pending/armed history, one-shot budget, transfer receipts, late rewind prompt and in-transit instance location. Keep historical verification reports. Keep the Object Time Machine room ID, but reauthor as a portal teaching room whose input and output sit on opposite sides of a barrier. Provide a separate legal avatar route and a socket beyond the barrier. Check that neither diagonals nor carrying an item through the avatar machine bypasses the portal gate.
+
+Plan checks for incorrect type, no item, input reach, exact instance identity, output conflict, reusable delivery, rewind before/after the action, correct attribution on incompatible replay, ordinary restart, and obsolete transfer behavior absent from the production pack. Trace I32 and S35.
+
+### Implementation and verification handoff
+
+When coding is authorized, implement authoring and shared content contracts before reauthoring rooms. Add platform support and item or portal event rules with their snapshot and replay wiring before tuning intended routes. Integrate the clock and mobile fixes with the runtime. Record any unresolved physical reproduction during verification. When testing is separately authorized, run unit, component, and system checks in that order and record the results in their respective reports.

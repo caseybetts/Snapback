@@ -1,15 +1,14 @@
 import { DIRECTIONS } from "./types.js";
-import type { Activation, AvatarId, AvatarPose, Diagnostic, ObjectId, ObjectTransfer, PlayerCommand, Result, RoomDefinition, RoomSnapshot, SessionMode, SessionPort, SessionTransition, SessionView, StepResult, Tick, TimelineBreak, ValidatedLevelPack } from "./types.js";
+import type { Activation, AvatarId, AvatarPose, CellVersion, Diagnostic, PlayerCommand, Result, RoomDefinition, RoomSnapshot, SessionMode, SessionPort, SessionTransition, SessionView, StepResult, Tick, TimelineBreak, ValidatedLevelPack } from "./types.js";
 import { canApply as canApplyHistory, applyDelta as applyHistory, createHistory, getAt, releaseHistory, stageAppend as stageHistoryAppend, stageBranch } from "./history.js";
 import type { RoomHistory } from "./history.js";
 import { applyAppend, canApplyAppend, createTrackBuilder, replayInputs, rosterAt, stageAppend as stageTrackAppend, stageSeal } from "./replay.js";
-import type { SealedTrack, TrackBuilder } from "./replay.js";
+import type { SealedTrack, TrackAppend, TrackBuilder } from "./replay.js";
 import { simulateStep, validateLanding } from "./simulation.js";
 import { emptySnapshot, resolvePuzzleBoundary } from "./puzzles.js";
 import type { CellLocation } from "./types.js";
 import { successor } from "./levels.js";
-import { canPlaceCell, objectBoothInReach } from "./interactions.js";
-import { carriedBy, trayClear } from "./object-transfer.js";
+import { canPlaceCell, cellDefinition } from "./interactions.js";
 
 function freezeAvatars(avatars: readonly AvatarPose[]): readonly AvatarPose[] {
   return Object.freeze(avatars.map(avatar =>
@@ -43,7 +42,6 @@ interface Attempt {
   tick: number;
   snapshot: RoomSnapshot;
   avatars: readonly AvatarPose[];
-  objectTransfer?: ObjectTransfer;
   interactionNotice?: { text: string; until: Tick };
   rewindSequence?: number;
 }
@@ -106,33 +104,10 @@ export class Session implements SessionPort {
       return this.stopWithDiagnostic(diagnostic(a.room, "command", "Invalid player command."));
     const replay = replayInputs(a.tracks, a.tick);
     if (!replay.ok) return this.stopWithDiagnostic(replay.error);
-    const result = simulateStep({ room: a.room, snapshot: a.snapshot, avatars: a.avatars, liveCommand: command, replay: replay.value,
-      transfer: a.objectTransfer, sendIssue: (itemId, senderId, tick) => this.objectSendIssue(itemId, senderId, tick) });
+    const result = simulateStep({ room: a.room, snapshot: a.snapshot, avatars: a.avatars, liveCommand: command, replay: replay.value });
     if (result.kind === "diagnostic") return this.stopWithDiagnostic(result.diagnostic);
     if (result.kind === "break") return this.freezeAt(result.failure);
     return this.commitStep(result);
-  }
-
-  private objectSendIssue(itemId: ObjectId, senderId: AvatarId, sendTick: Tick): string | undefined {
-    const a = this.attempt;
-    const booth = a.room.objectBooth;
-    if (!booth || a.objectTransfer) return "The object booth is unavailable.";
-    const arrival = sendTick - booth.rewindTicks;
-    const carryStart = arrival - 1;
-    if (arrival < 0 || carryStart < a.builder.startTick) return "Carry the cell longer before sending it.";
-    for (let tick = carryStart; tick < sendTick; tick++) {
-      const frame = getAt(a.history, tick);
-      if (!frame.ok || !carriedBy(frame.value.cells[itemId], senderId))
-        return "Keep carrying the cell until the booth is ready.";
-    }
-    const frame = getAt(a.history, arrival);
-    const replays = rosterAt(a.tracks, arrival);
-    const pose = a.builder.motions[arrival - a.builder.startTick - 1]?.to;
-    if (!frame.ok || !replays.ok || !pose) return "The object booth needs a recorded arrival time.";
-    const sender: AvatarPose = { id: senderId, role: "live", position: pose };
-    if (!trayClear(a.room, frame.value.cells, booth.output, [...replays.value, sender]))
-      return "The tray was blocked at the arrival time. Wait before sending.";
-    return undefined;
   }
 
   private commitStep(result: Extract<StepResult, { kind: "success" }>): SessionTransition {
@@ -141,6 +116,7 @@ export class Session implements SessionPort {
     if (!liveMotion) return this.stopWithDiagnostic(diagnostic(a.room, "motions", "Simulation omitted the live avatar path."));
     const trackDelta = stageTrackAppend(a.builder, a.tick, liveMotion.path, result.liveItemEvent);
     if (!trackDelta.ok) return this.stopWithDiagnostic(trackDelta.error);
+    if (result.liveActivation) return this.rewind(result.liveActivation, trackDelta.value, result.nextSnapshot);
     const historyDelta = stageHistoryAppend(a.history, result.nextSnapshot);
     if (!historyDelta.ok) return this.stopWithDiagnostic(historyDelta.error);
     if (!canApplyAppend(a.builder, trackDelta.value) || !canApplyHistory(a.history, historyDelta.value))
@@ -151,18 +127,19 @@ export class Session implements SessionPort {
     a.tick = result.nextSnapshot.tick;
     a.snapshot = result.nextSnapshot;
     a.avatars = freezeAvatars(result.nextAvatars);
-    if (result.objectTransfer) a.objectTransfer = result.objectTransfer;
     if (result.interactionNotice) a.interactionNotice = { text: result.interactionNotice, until: a.tick + 90 };
     else if (result.liveItemEvent || liveMotion.path.from.x !== liveMotion.path.to.x || liveMotion.path.from.y !== liveMotion.path.to.y)
       a.interactionNotice = undefined;
     if (result.liveExit) return this.completeRoom();
-    if (result.liveActivation) return this.rewind(result.liveActivation);
     return "none";
   }
 
-  private rewind(activation: Activation): SessionTransition {
+  private rewind(activation: Activation, delta: TrackAppend, departure: RoomSnapshot): SessionTransition {
     const a = this.attempt;
-    const sealed = stageSeal(a.builder, activation);
+    // The activation interval belongs to the sealed track. The world branch itself commits only at landing.
+    const draft: TrackBuilder = { ...a.builder, motions: [...a.builder.motions], itemEvents: [...a.builder.itemEvents] };
+    applyAppend(draft, delta);
+    const sealed = stageSeal(draft, activation);
     if (!sealed.ok) return this.stopWithDiagnostic(sealed.error);
     const destination = rewindDestination(activation.tick, a.room);
     if (!Number.isSafeInteger(destination)) return this.stopWithDiagnostic(diagnostic(a.room, "machine.rewindTicks", "Rewind destination is outside the safe integer range."));
@@ -171,15 +148,27 @@ export class Session implements SessionPort {
     const roster = rosterAt([...a.tracks, sealed.value], destination);
     if (!roster.ok) return this.stopWithDiagnostic(roster.error);
     const live: AvatarPose = Object.freeze({ id: a.nextAvatarId, role: "live", position: Object.freeze({ ...activation.position }) });
-    const ownership = validateCellOwnership(a.room, historical.value, [...roster.value, live], destination);
+    let restored = historical.value;
+    let birthItem: CellVersion | undefined;
+    if (activation.itemId !== undefined) {
+      const sourceId = activation.itemId;
+      const base = cellDefinition(a.room, sourceId, departure.cellVersions);
+      const location = departure.cells[sourceId];
+      if (!base || location?.kind !== "carried" || location.avatarId !== a.liveId)
+        return this.stopWithDiagnostic(diagnostic(a.room, "activation.itemId", "The departing cell is not held by the traveler."));
+      birthItem = Object.freeze({ id: `@rewind/${live.id}`, baseId: base.id, sourceId });
+      restored = Object.freeze({ ...restored,
+        cellVersions: Object.freeze({ ...restored.cellVersions, [birthItem.id]: birthItem }),
+        cells: Object.freeze({ ...restored.cells, [birthItem.id]: Object.freeze({ kind: "carried", avatarId: live.id } as const) }),
+      });
+    }
+    const ownership = validateCellOwnership(a.room, restored, [...roster.value, live], destination);
     if (!ownership.ok) return this.stopWithDiagnostic(ownership.error);
-    const transfer = a.objectTransfer?.phase === "pending"
-      ? Object.freeze({ ...a.objectTransfer, phase: "armed" as const }) : a.objectTransfer;
-    const landing = validateLanding({ room: a.room, restored: historical.value, roster: roster.value, live, tick: destination, transfer });
+    const landing = validateLanding({ room: a.room, restored, roster: roster.value, live, tick: destination });
     if (landing.kind === "diagnostic") return this.stopWithDiagnostic(landing.diagnostic);
     if (landing.kind === "break") {
       // Failed landing is displayed at the requested time, while committed stores remain at activation.
-      return this.freezeAt(landing.failure);
+      return this.freezeAt({ ...landing.failure, snapshot: historical.value });
     }
     const branch = stageBranch(a.history, destination, landing.snapshot);
     if (!branch.ok) return this.stopWithDiagnostic(branch.error);
@@ -189,8 +178,7 @@ export class Session implements SessionPort {
     a.liveId = live.id; a.nextAvatarId++;
     a.tick = destination; a.snapshot = landing.snapshot;
     a.avatars = freezeAvatars(landing.roster);
-    a.builder = createTrackBuilder(live.id, destination, live.position);
-    a.objectTransfer = transfer;
+    a.builder = createTrackBuilder(live.id, destination, live.position, birthItem);
     a.interactionNotice = undefined;
     a.rewindSequence = (a.rewindSequence ?? 0) + 1;
     this.failure = undefined;
@@ -291,14 +279,9 @@ export class Session implements SessionPort {
     const tick = this.failure && this.mode === "broken" ? this.failure.tick : a.tick;
     const snapshot = this.failure && this.mode === "broken" ? this.failure.snapshot : a.snapshot;
     const avatars = this.failure && this.mode === "broken" ? this.failure.avatars : a.avatars;
-    const live = this.mode === "playing" && a.room.objectBooth && !a.objectTransfer
-      ? avatars.find(avatar => avatar.role === "live" && objectBoothInReach(a.room, avatar)) : undefined;
-    const held = live && a.room.cells.find(cell => cell.type === a.room.objectBooth?.accepts && carriedBy(snapshot.cells[cell.id], live.id));
-    const objectSendIssue = live && held ? this.objectSendIssue(held.id, live.id, tick + 1) : undefined;
-    return Object.freeze({ presentation: this.presentation, room: a.room, snapshot, mode: this.mode, tick, avatars, levelIndex: this.levelIndex, levelCount: this.pack.rooms.length,
+    return Object.freeze({ presentation: this.presentation, room: a.room, snapshot, mode: this.mode, tick,
+      displayTick: this.mode === "entering" ? 0 : tick, avatars, levelIndex: this.levelIndex, levelCount: this.pack.rooms.length,
       rewindPulse: Object.freeze({ attempt: this.attemptId, sequence: a.rewindSequence ?? 0 }),
-      ...(a.objectTransfer ? { objectTransfer: a.objectTransfer } : {}),
-      ...(objectSendIssue ? { objectSendIssue } : {}),
       ...(a.interactionNotice && tick < a.interactionNotice.until ? { interactionNotice: a.interactionNotice.text } : {}),
       clearedRoomIds: Object.freeze([...this.clearedRoomIds]),
       unlockedRoomIds: Object.freeze(this.pack.rooms.filter(room => this.isRoomUnlocked(room.id)).map(room => room.id)),
@@ -311,17 +294,17 @@ export class Session implements SessionPort {
 function validateCellOwnership(room: RoomDefinition, snapshot: RoomSnapshot, roster: readonly AvatarPose[], tick: number): Result<true> {
   const fail = (message: string): Result<true> => ({ ok: false, error: { code: "invalid-cell-state", roomId: room.id, tick, field: "snapshot.cells", message } });
   const cells = snapshot.cells;
-  if (!cells || Object.keys(cells).length !== room.cells.length) return fail("Snapshot cell IDs do not match the room definition.");
-  const availableHolders = new Set(roster.filter(avatar => avatar.role === "replay").map(avatar => avatar.id));
+  if (!cells) return fail("Snapshot has no item locations.");
+  const availableHolders = new Set(roster.map(avatar => avatar.id));
   const occupiedSockets = new Set<string>();
   const ground: Record<string, CellLocation> = Object.create(null);
-  for (const definition of room.cells) {
-    const location = cells[definition.id];
-    if (!location) return fail("A room cell has no location.");
+  for (const [id, location] of Object.entries(cells)) {
+    const definition = cellDefinition(room, id, snapshot.cellVersions);
+    if (!definition) return fail("A cell instance does not match the room definition or a known version.");
     if (location.kind === "ground") {
       if (!location.position || !canPlaceCell(room, ground, location.position))
         return fail("Ground cell position is invalid or obstructed.");
-      ground[definition.id] = location;
+      ground[id] = location;
     } else if (location.kind === "carried") {
       if (!availableHolders.delete(location.avatarId)) return fail("A cell holder is absent or owns more than one cell.");
     } else if (location.kind === "installed") {

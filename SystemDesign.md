@@ -1,8 +1,8 @@
 # Snapback system design
 
-**Status:** Post Third Playtest automated verification passed. Human playtest is next.
+**Status:** Post Fourth Playtest automated verification passed. Physical mobile verification and human playtesting are pending. [System testing](SystemTesting.md#post-fourth-playtest-system-run-r50r56)
 
-**Requirements baseline:** [Requirements.md](Requirements.md), R01–R49. Section 11 defines the new design. Section 10 covers R36–R41. Section 9 maps the six Post First Playtest bullets to R30–R35.
+**Requirements baseline:** [Requirements.md](Requirements.md), R01–R56. Section 12 defines the target for R50–R56. Sections 9–11 retain the earlier playtest baselines.
 
 **V-model stage:** System and architectural design, paired with system verification and subsystem integration planning
 
@@ -238,6 +238,8 @@ Detailed component and unit designs must trace S20–S24. Coding and the later u
 
 ## 11. Post Third Playtest system design
 
+Section 12 supersedes the empty-hands restriction and the object-only time machine in this baseline. S27 retains its reach and pulse coverage under the new interaction rule. S28 remains evidence for the prior release.
+
 ### Campaign selection and numbering (R43, R45)
 
 Provide a responsive Levels grid accessible during play and after completion. Each tile shows its campaign number, title, and progress state. Display consecutive one-based numbers in campaign order in both the grid and the room HUD. Use stable room IDs for stored data. The human confirmed that clearing a room unlocks its immediate successor in campaign order. Level 1 and previously cleared rooms are also available in normal mode. Grid layout and orientation do not affect unlocks.
@@ -277,3 +279,46 @@ Add one teaching room after ordinary cell and avatar rewind mechanics have been 
 | S27 | R44, R46, R11, R16 | Activate at the half-overlap threshold. Below the threshold the machine cue and action both stay inactive. Verify held cells, corner approaches, exact rewind landing, valid replay termination, and one smooth room pulse per committed rewind without a time pause. |
 | S28 | R48, R11, R16, R34 | Complete the teaching room via send, separate avatar rewind, and tray retrieval. Verify send leaves the current tick sequence and avatar intact, arrival is three seconds earlier, no duplicate exists, a late rewind is rejected, a repeat rewind replays arrival without replenishing the booth, and interrupted ownership or a blocked tray freezes with attribution. Restart restores the original room and usage. |
 | S29 | R49, R39, R14 | On desktop and touch layouts, verify visible wall gaps, aligned entry and walk-off, no visible trigger rectangles, and no unintended exits or gate bypasses. Clear all retained rooms. |
+
+## 12. Post Fourth Playtest system design
+
+### Mobile recovery and signed room clock (R50, R51)
+
+Reproduce the reported mobile failure first on a physical Google Pixel in Chrome, as confirmed by the human. The exact model, Chrome version, URL and symptom are unreported. Capture them and test both the released repository-path page and an equivalent build served under that path. Trace page load, control visibility and pointer input through the first playable tick and visible movement before choosing a fix. Recheck physical iOS Safari as the other supported mobile target. Desktop emulation can help isolate defects and cannot establish a physical-device pass.
+
+The room and controls must fit in portrait and landscape. The joystick supports continuous movement and a second finger can use Interact while moving. A release, pointer cancellation, losing foreground, rotation, or opening Levels leaves no stuck movement. Restart works during play and from failure. Verify touch interaction with machine, cells, portals and the level grid as well as desktop keyboard operation.
+
+Place a compact, legible clock in the top HUD on desktop and mobile. It shows the controlled avatar's current room timeline tick at 60 ticks per second. Entry displays 00:00 and play starts at 00:00. Format nonnegative values as elapsed whole seconds rounded down. Before zero, prefix a minus sign and round the magnitude up to the nearest second so the last negative tick shows -00:01. Minutes have at least two digits and can exceed 59. On a committed rewind the clock immediately shows the landing time. Pausing in Levels and a failure freeze hold the visible time, and walk-off holds the success time. Restart and room changes reset it to 00:00.
+
+### Level authoring (R52)
+
+Provide one readable source definition per production room and one explicit campaign order. Keep geometry and puzzle wiring together by room, use stable readable IDs and shared defaults for common settings, and keep authored coordinates and durations in documented human units. The authoring path is to edit a room or copy a small existing room and register its ID. Provide a concise guide to making those edits, launching the room from Levels and interpreting validation errors. Editing geometry or puzzle connections requires no changes to simulation code. Keep existing campaign IDs and progress. Versioned verification fixtures may retain the previous release independently.
+
+### Pits and moving platforms (R53, R54)
+
+Show visible pits with clear shores and distinct platforms. Crossing onto unsupported pit space kills the live avatar and freezes the attempt at the fall with the pit and avatar identified. Restart starts the room cleanly. A past avatar that falls because a recorded route lost support breaks the timeline with the same attribution. Entering a pit is evaluated along the path so speed or diagonals cannot skip the hazard. Failure at or before the exit boundary precedes success. A previously committed exit remains final.
+
+A platform follows a predictable authored route between two stops. Some run continuously and others run while an authored pressure plate is held. Releasing the plate stops the platform at its current position and pressing it resumes in the same direction. Bounds, speed, direction and enabled state are deterministic across rewinds. The pre-entry world holds platforms at their initial positions until tick zero. An avatar can step onto the deck, ride while idle, walk on it and step off onto nearby floor. Use the feet position at the footprint center to determine support. A deck and a facing shore may bridge a gap of at most 32 world units, equivalent to two pixels at a reference scale of 16 pixels per tile. Only the strip between their facing edges counts as supported, and only while the deck remains within that gap distance. Zoom does not change the tolerance. Walking elsewhere off the deck over the pit causes a fall. A held item rides with its carrier. For the initial rooms keep ground items, sockets and portals on fixed floor.
+
+Introduce a pit room that teaches the hazard and boarding a continuously moving platform before a room where a past avatar must hold a remote plate while the controlled avatar boards and rides. Keep room starts, machine landings and exits on safe floor. Use independent lanes whose platforms and carry corridors are clear of solid obstacles. Preserve the earlier campaign teaching sequence, stable room IDs and retained solutions.
+
+### Carrying an item through avatar rewind (R55)
+
+The same half-overlap cue and Interact action work with either empty hands or a held item. A successful rewind brings the held item to the new live avatar immediately and keeps the historical version in its recorded ownership or position. The human confirmed that these versions may coexist. They have the same item type and distinct timeline identities. The past avatar must reach its rewind holding the specific version it departed with. That version then leaves with the past avatar at the recorded terminal, while the version brought back remains in play. Versions introduced by previous rewinds reappear with their corresponding avatars when replaying from before their arrivals. Rewinding empty-handed introduces no item. Taking or installing the wrong version can prevent a recorded action and break the timeline. Rejected rewinds commit neither a new avatar nor a new item. Restart resets all versions.
+
+### Object portal (R56)
+
+Replace the object-only time machine in the existing teaching room with a visually linked, one-way portal pair and rework the route to require moving a cell through it. Keep the room ID for saved progress and update its displayed name and hints. When in range of the input, Interact with a compatible held item moves that exact item to a marked output on the same room tick as the action. The avatar stays in place and keeps playing. An empty hand, incompatible item or obstructed output leaves ownership and location unchanged and shows why. A portal is reusable when the output is clear. Landing there never triggers another transfer automatically.
+
+The portal change is ordinary room history. Rewinding across a transfer restores the earlier location and lets the recorded avatar perform the same transfer at the original time. If the recorded item, input reach or output clearance no longer permits that action, freeze with portal or item attribution. No timer, past arrival, separate retrieval rewind or attempt budget applies to the portal.
+
+### Planned system verification
+
+| ID | Requirements | Observable pass condition |
+|---|---|---|
+| S30 | R50, R38, R29 | Record reproduction and results on physical Pixel Chrome and iOS Safari. Use portrait, landscape and two fingers to move, interact, rewind, transfer and restart. Check Levels, touch cancellation, returning to the page and repository-path loading. Record unavailable devices as unverified. Recheck desktop keyboard. |
+| S31 | R51, R15, R39 | Observe 00:00 on entry, normal counting, the actual signed rewind landing, crossing zero, pause and resume, failure and exit holds, and restart. Check readability on desktop and both mobile orientations. |
+| S32 | R52, R03–R04, R30 | In a disposable copy, follow the guide to change an existing room, add a room and launch it through Levels. Check a broken reference yields a room and field diagnostic. Verify retained IDs, progress and all intended campaign routes. |
+| S33 | R53–R54, R11, R16, R19 | Fall into a pit and restart, cross an always-moving platform, and solve the remote-plate room by rewind and riding. Exercise boarding tolerance, early step-off, rewind during travel, plate release and resume, and a failed past ride with pit or platform attribution. |
+| S34 | R55, R44, R46, R11, R34 | Rewind while carrying a cell and observe both versions, their separate ownership and the past version's retirement. Rewind again before an earlier birth and verify that version returns once. Check a changed terminal inventory, an empty-handed rewind, landing failure, and restart. |
+| S35 | R56, R34, R11, R16, R21 | Transfer at the same room time, retrieve the same version, reuse the portal once clear and clear the redesigned room. Exercise wrong type, occupied output, restoration before and after transfer, a blocked recorded transfer, and restart. |

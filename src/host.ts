@@ -2,6 +2,7 @@ import { installTouch } from "./touch.js";
 import { buildScene, renderFrame } from "./presentation.js";
 import type { KeyboardEventLike, KeyboardPort } from "./input.js";
 import { TICK_RATE, type SessionPort, type SessionTransition, type SessionView } from "./types.js";
+import { formatRoomClock } from "./clock.js";
 
 export interface HostClock { nowUs(): number }
 export interface HostProgressPort { save(activeRoomId: string, clearedRoomIds: readonly string[]): void }
@@ -33,7 +34,13 @@ export function installHost(
   let gridOpen = false;
   let lastSavedProgress = "";
   let gridSignature = "";
-  const touch = installTouch(input, () => clock.nowUs());
+  const touch = installTouch(input, () => clock.nowUs(), () => {
+    // A visible touch gesture can establish interaction if window focus has not fired.
+    if (!focused && document.visibilityState !== "hidden" && !gridOpen) {
+      focused = true;
+      resumeEpochPending = true;
+    }
+  });
 
   const rebase = (nowUs: number): void => {
     epochUs = Math.trunc(nowUs);
@@ -43,6 +50,8 @@ export function installHost(
 
   const draw = (progress = 0): void => {
     const current = session.readView();
+    const clockDisplay = document.getElementById("room-clock");
+    if (clockDisplay) clockDisplay.textContent = formatRoomClock(current.displayTick ?? current.tick);
     const pulse = current.rewindPulse;
     const signal = pulse ? `${pulse.attempt}:${pulse.sequence}` : "";
     if (signal !== rewindSignal) { rewindSignal = signal; rewindElapsedUs = 0; rewindLastUs = clock.nowUs(); }
@@ -210,6 +219,11 @@ export function installHost(
     resumeEpochPending = true;
   };
   const onVisibility = (): void => document.visibilityState === "hidden" ? loseFocus() : gainFocus();
+  const onOrientationChange = (): void => {
+    touch.reset();
+    const nowUs = Math.trunc(clock.nowUs());
+    rebase(nowUs);
+  };
 
   const grid = document.getElementById("levels-dialog") as HTMLDialogElement | null;
   const openLevels = document.getElementById("open-levels");
@@ -281,6 +295,7 @@ export function installHost(
   window.addEventListener("blur", loseFocus);
   window.addEventListener("focus", gainFocus);
   document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("orientationchange", onOrientationChange);
   draw();
   schedule();
 
@@ -293,6 +308,7 @@ export function installHost(
     window.removeEventListener("blur", loseFocus);
     window.removeEventListener("focus", gainFocus);
     document.removeEventListener("visibilitychange", onVisibility);
+    window.removeEventListener("orientationchange", onOrientationChange);
     openLevels?.removeEventListener("click", showGrid);
     closeLevels?.removeEventListener("click", closeGrid);
     grid?.removeEventListener("cancel", cancelGrid);

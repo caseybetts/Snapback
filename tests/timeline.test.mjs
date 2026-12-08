@@ -17,7 +17,7 @@ function session(asset = levelAsset) {
   assert.equal(result.ok, true);
   return result.value;
 }
-const snapshot = (tick, heldPlateIds = [], doors = {}) => ({ tick, heldPlateIds, doors });
+const snapshot = (tick, heldPlateIds = [], doors = {}) => ({ tick, heldPlateIds, doors, cells: {} });
 const motion = (x0, x1) => ({ from: { x: x0, y: 0 }, to: { x: x1, y: 0 }, stopFraction: { n: 1n, d: 1n } });
 
 test('U04.1 creates fresh tick-zero state, entry occupancy, seeded track and immutable view', () => {
@@ -164,12 +164,12 @@ test('U04.3 a real activation that lands on its own replay publishes no branch c
   const machineCenter = (room.machine.rect.top + room.machine.rect.bottom) / 2;
   const travelTicks = Math.round((machineCenter - room.entry.y) / room.movement.speed);
   assert.equal(advance(s, 'south', travelTicks), 'none');
-  assert.equal(advance(s, 'idle', 799 - travelTicks), 'none');
+  assert.equal(advance(s, 'idle', 800 - travelTicks), 'none');
   const oldDestination = s.attempt.history.snapshots.get(140);
   const oldNewest = s.attempt.history.snapshots.get(799);
   assert.equal(s.step(command('idle', true)), 'broken');
   const view = s.readView();
-  assert.equal(view.tick, 140, '800 minus the 660-tick machine duration');
+  assert.equal(view.tick, 141, '800 minus the 660-tick machine duration and inclusive boundary');
   assert.equal(view.failure.affectedRole, 'replay');
   assert.equal(view.failure.blockerKind, 'avatar');
   assert.equal(s.attempt.tick, 800, 'the activation boundary remains committed');

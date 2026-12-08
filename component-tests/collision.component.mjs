@@ -68,7 +68,7 @@ function addCurrentReplays(session, tracks) {
   attempt.avatars = roster;
   const held = heldPlates(attempt.room, roster);
   const reconciled = reconcileDoors(attempt.room, attempt.snapshot, roster, held);
-  attempt.snapshot = { tick: attempt.tick, ...reconciled };
+  attempt.snapshot = { ...attempt.snapshot, ...reconciled };
   attempt.history.snapshots.set(attempt.tick, attempt.snapshot);
 }
 const addCurrentReplay = (session, track) => addCurrentReplays(session, [track]);

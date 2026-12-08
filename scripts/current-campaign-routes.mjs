@@ -2,8 +2,11 @@ import { levelAsset as baselineAsset, loadLevelPack as loadBaseline } from "./ba
 import { createSession } from "../dist/js/session.js";
 import { baselineCampaign } from "./campaign-route-briefs.mjs";
 import { expansionRoutes } from "./round-campaign-routes.mjs";
-import { runObjectTimeMachineRoute, runReturnRoute } from "./object-time-machine-route.mjs";
+import { runObjectPortalRoute, runReturnRoute } from "./object-time-machine-route.mjs";
 import { runThirdBridgeRoute } from "./third-bridge-route.mjs";
+import { runPitCrossingRoute, runPlatePoweredPitRoute } from "./pit-campaign-routes.mjs";
+import { runMachineAccessRoute } from "./machine-access-routes.mjs";
+import { runPassingPlace, runLeaveMeALane } from "./bridge-planning-routes.mjs";
 const directions = { E:"east", W:"west", N:"north", S:"south", I:"idle" };
 const live = session => session.readView().avatars.find(avatar => avatar.role === "live");
 
@@ -37,9 +40,14 @@ export function baselineTrajectory(id) {
 /** Drive target poses using real commands at the new speed, retaining authored waits. */
 export function runCurrentRoute(session, observe = () => {}) {
   const id=session.readView().room.id;
-  if(id === "object-time-machine") return runObjectTimeMachineRoute(session, observe);
+  if(id === "object-time-machine") return runObjectPortalRoute(session, observe);
   if(id === "return-route") return runReturnRoute(session, observe);
   if(id === "bridge-relay") return runThirdBridgeRoute(session, observe);
+  if(id === "pit-crossing") return runPitCrossingRoute(session, observe);
+  if(id === "plate-powered-pit") return runPlatePoweredPitRoute(session, observe);
+  if(id === "passing-place") return runPassingPlace(session, observe);
+  if(id === "leave-me-a-lane") return runLeaveMeALane(session, observe);
+  if(id === "long-way-round" || id === "someone-already-did-that") return runMachineAccessRoute(session, observe);
   const { frames, start }=baselineTrajectory(id);
   const scale=session.readView().room.coordinateScale;
   const commands=[];

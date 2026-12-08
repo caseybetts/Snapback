@@ -73,6 +73,10 @@ h2 { font-size: 1.35rem; line-height: 1.25; }
 }
 
 .room-actions { display: flex; align-items: center; gap: 10px; }
+.room-clock {
+  min-width: 5.2em; padding: 5px 8px; color: var(--mint); border: 1px solid #35655c;
+  background: #0b2227; text-align: center; font: 700 .95rem / 1.35 var(--mono); font-variant-numeric: tabular-nums;
+}
 .levels-trigger, .levels-close {
   min-height: 40px; padding: 7px 13px; border: 1px solid #73f4dc; border-radius: 4px;
   color: #e5f2f5; background: #193c49; font: 700 .85rem / 1.2 var(--mono); cursor: pointer;
@@ -225,6 +229,8 @@ dd { color: #ecf7fb; font: .93rem / 1.4 var(--mono); font-variant-numeric: tabul
   .game { width: calc(100% - 24px); }
   .controls { column-gap: 12px; }
   .panel { padding: 15px; }
+  .room-bar { flex-wrap: wrap; gap: 6px 12px; }
+  .room-actions { flex-wrap: wrap; gap: 6px; }
 }
 
 .touch-controls { display: none; }
@@ -250,6 +256,7 @@ dd { color: #ecf7fb; font: .93rem / 1.4 var(--mono); font-variant-numeric: tabul
     border: 1px solid #73f4dc; color: #e5f2f5; background: #193c49;
     font: inherit; font-weight: 650; touch-action: none; user-select: none;
   }
+  .levels-trigger, .levels-close { min-height: 48px; }
   .arena { height: auto; max-height: 45dvh; aspect-ratio: var(--room-aspect, 1.8); }
   .controls { display: none; }
   .topbar { min-height: 48px; }

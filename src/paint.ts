@@ -24,42 +24,45 @@ export function resolvePaint(
     let state = { ...(prior.paint?.[avatar.id] ?? { percent: 0, distance: 0, rightFoot: false }) };
     const motion = motions.find(value => value.id === avatar.id)?.path;
     if (motion) {
-      const from = motion.from, dx = motion.to.x - from.x, dy = motion.to.y - from.y;
-      const length = roundedLength(dx, dy);
-      const cuts = new Set<number>([0, 1]);
-      const intervals: { start: number; end: number }[] = [];
-      for (const patch of room.paintPatches ?? []) {
-        const r = patch.rect, half = room.movement;
-        let start = 0, end = 1;
-        for (const [origin, delta, low, high] of [
-          [from.x, dx, r.left - half.halfWidth, r.right + half.halfWidth],
-          [from.y, dy, r.top - half.halfHeight, r.bottom + half.halfHeight],
-        ]) {
-          if (!delta) { if (origin <= low || origin >= high) end = -1; }
-          else { const a = (low - origin) / delta, b = (high - origin) / delta;
-            start = Math.max(start, Math.min(a, b)); end = Math.min(end, Math.max(a, b)); }
+      const pathSegments = motion.segments?.length ? motion.segments : [{ from: motion.from, to: motion.to, start: { n: 0n, d: 1n }, end: { n: 1n, d: 1n } }];
+      for (const pathSegment of pathSegments) {
+        const from = pathSegment.from, dx = pathSegment.to.x - from.x, dy = pathSegment.to.y - from.y;
+        const length = roundedLength(dx, dy);
+        const cuts = new Set<number>([0, 1]);
+        const intervals: { start: number; end: number }[] = [];
+        for (const patch of room.paintPatches ?? []) {
+          const r = patch.rect, half = room.movement;
+          let start = 0, end = 1;
+          for (const [origin, delta, low, high] of [
+            [from.x, dx, r.left - half.halfWidth, r.right + half.halfWidth],
+            [from.y, dy, r.top - half.halfHeight, r.bottom + half.halfHeight],
+          ]) {
+            if (!delta) { if (origin <= low || origin >= high) end = -1; }
+            else { const a = (low - origin) / delta, b = (high - origin) / delta;
+              start = Math.max(start, Math.min(a, b)); end = Math.min(end, Math.max(a, b)); }
+          }
+          if (start < end) { intervals.push({ start, end }); cuts.add(start); cuts.add(end); }
         }
-        if (start < end) { intervals.push({ start, end }); cuts.add(start); cuts.add(end); }
-      }
-      const ordered = [...cuts].sort((a, b) => a - b);
-      for (let i = 1; i < ordered.length; i++) {
-        const start = ordered[i - 1]!, end = ordered[i]!;
-        const middle = (start + end) / 2;
-        if (intervals.some(interval => middle > interval.start && middle < interval.end)) {
-          state.percent = 100; state.distance = 0;
-          continue;
+        const ordered = [...cuts].sort((a, b) => a - b);
+        for (let i = 1; i < ordered.length; i++) {
+          const start = ordered[i - 1]!, end = ordered[i]!;
+          const middle = (start + end) / 2;
+          if (intervals.some(interval => middle > interval.start && middle < interval.end)) {
+            state.percent = 100; state.distance = 0;
+            continue;
+          }
+          const segmentStart = Math.round(length * start), segmentEnd = Math.round(length * end);
+          let traveled = segmentStart;
+          while (state.percent && state.distance + segmentEnd - traveled >= spacing) {
+            traveled += spacing - state.distance;
+            const fraction = length ? traveled / length : 0;
+            marks.push(Object.freeze({ ownerId: avatar.id,
+              position: Object.freeze({ x: Math.round(from.x + dx * fraction), y: Math.round(from.y + dy * fraction) }),
+              angle: Math.atan2(dy, dx), rightFoot: state.rightFoot }));
+            state.percent--; state.distance = 0; state.rightFoot = !state.rightFoot;
+          }
+          state.distance = state.percent ? state.distance + segmentEnd - traveled : 0;
         }
-        const segmentStart = Math.round(length * start), segmentEnd = Math.round(length * end);
-        let traveled = segmentStart;
-        while (state.percent && state.distance + segmentEnd - traveled >= spacing) {
-          traveled += spacing - state.distance;
-          const fraction = length ? traveled / length : 0;
-          marks.push(Object.freeze({ ownerId: avatar.id,
-            position: Object.freeze({ x: Math.round(from.x + dx * fraction), y: Math.round(from.y + dy * fraction) }),
-            angle: Math.atan2(dy, dx), rightFoot: state.rightFoot }));
-          state.percent--; state.distance = 0; state.rightFoot = !state.rightFoot;
-        }
-        state.distance = state.percent ? state.distance + segmentEnd - traveled : 0;
       }
     }
     if ((room.paintPatches ?? []).some(patch => overlapsInterior(avatarFootprint(avatar, room), patch.rect))) {

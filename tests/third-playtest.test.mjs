@@ -5,7 +5,6 @@ import { levelAsset } from "../dist/js/rooms.js";
 import { machineReach } from "../dist/js/geometry.js";
 import { createCampaignProgress } from "../dist/js/checkpoints.js";
 import { createSession } from "../dist/js/session.js";
-import { applyObjectArrival } from "../dist/js/object-transfer.js";
 
 const loaded = loadLevelPack(levelAsset);
 assert.equal(loaded.ok, true);
@@ -59,21 +58,4 @@ test("U03.2 R43 campaign checkpoint migrates legacy active room and safely dedup
   assert.deepEqual(progress.read(pack), { activeRoomId: pack.rooms[1].id, clearedRoomIds: [pack.rooms[0].id] });
 });
 
-test("U05/U06 R48 object arrival preserves cell identity and rejects a missing sender or blocked tray", () => {
-  const room = pack.rooms.find(candidate => candidate.id === "object-time-machine");
-  assert.ok(room?.objectBooth);
-  const sender = pose(7, 2 * 256, 5 * 256, "replay");
-  const transfer = { boothId: room.objectBooth.id, itemId: "amber-cell", senderId: 7,
-    sendTick: 200, arrivalTick: 20, output: room.objectBooth.output, phase: "armed" };
-  const cells = { "amber-cell": { kind: "carried", avatarId: 7 } };
-  const arrived = applyObjectArrival(room, transfer, 20, cells, [sender]);
-  assert.equal(arrived.ok, true);
-  assert.deepEqual(arrived.cells["amber-cell"], { kind: "ground", position: room.objectBooth.output });
-  const absent = applyObjectArrival(room, transfer, 20, cells, []);
-  assert.equal(absent.ok, false);
-  assert.equal(absent.blockerId, "amber-cell");
-  const blocked = applyObjectArrival(room, transfer, 20, cells, [sender, pose(8, room.objectBooth.output.x, room.objectBooth.output.y)]);
-  assert.equal(blocked.ok, false);
-  assert.equal(blocked.blockerId, room.objectBooth.id);
-});
 

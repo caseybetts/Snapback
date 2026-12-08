@@ -1,6 +1,12 @@
 # Snapback project workflow
 
-Snapback follows the systems engineering **V-model**. At the start of each task, identify the requirements section and the phase the human has requested. The human starts implementation and verification separately.
+Use the room-building workflow below for rooms that use existing mechanics. Use the systems engineering **V-model** for new mechanics or changes to game rules. At the start of a V-model task, identify the requirements section and the phase the human has requested. The human starts implementation and verification separately.
+
+## Building a room with existing mechanics
+
+1. Pitch two distinct puzzle concepts in chat based on the human's brief. For each, describe what the player sees on entry, what they are likely to try first, and the discovery that leads to the solution. Wait for the human to choose a concept before building.
+2. After the human chooses, save a short room brief beside the room source file, using the same base name and a `.md` extension. Record the room's intended player discovery, the design details to preserve, and the question the playtest should answer. The human's choice authorizes building that concept for playtesting. Follow [ROOM_AUTHORING.md](ROOM_AUTHORING.md). Choose the layout, object positions, timing, and hint within the brief. Register the room in **Levels**, build the game, and tell the human where to play it.
+3. Use playtest feedback to revise the room and update its brief whenever the feedback changes the intended discovery, preserved design details, or playtest question. If the brief or a revision requires a new mechanic or changes a game rule, identify the required behavior and use the V-model process below for that change.
 
 ## Requirements and design
 

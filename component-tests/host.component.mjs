@@ -146,10 +146,13 @@ test('I15 Space acts once, follows the displayed cell cue, and gives the machine
     drive(browser, 1, 'Space');
     drive(browser, 64, 'ArrowDown');
     drive(browser, 43, 'ArrowLeft');
-    assert.match(cue(), /Step outside/);
+    assert.match(cue(), /rewind .* with cell/);
     drive(browser, 1, 'Space');
-    assert.equal(cell().kind, 'carried');
-    assert.equal(session.attempt.tracks.length, 0);
+    assert.equal(cell().kind, 'ground', "the original remains at its historical location");
+    const version = Object.values(session.readView().snapshot.cellVersions)[0];
+    assert.equal(version.sourceId, "amber-cell");
+    assert.equal(session.readView().snapshot.cells[version.id].kind, 'carried');
+    assert.equal(session.attempt.tracks.length, 1);
     drive(browser, 1, 'KeyR');
     assert.equal(session.readView().tick, 0);
     assert.equal(cell().kind, 'ground');

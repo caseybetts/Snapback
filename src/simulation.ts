@@ -1,15 +1,16 @@
 import { resolvePaint } from "./paint.js";
 import type {
-  Activation, AvatarMotion, AvatarPose, CellLocation, Diagnostic, Fraction, LandingResult, ObjectId, ObjectTransfer,
+  Activation, AvatarMotion, AvatarPose, CellLocation, CellVersion, Diagnostic, Fraction, LandingResult, ObjectId,
   PlayerCommand, ReplayStep, ItemEvent, Result, RoomDefinition, RoomSnapshot, Solid, StepResult, Tick, TimelineBreak,
 } from "./types.js";
 import {
   avatarFootprint, compareFractions, firstPairConflict, firstSolidPenetration,
   firstForbiddenPassagePenetration, resolveLiveMotion, sampleMotion, stationary, validMotion,
+  firstUnsupportedTime, firstInvalidRide, platformAtPose, resolvePlatformMotion, ONE_FRACTION, ZERO_FRACTION,
 } from "./geometry.js";
+import { interpolatePlatform, platformTickMotions, stationaryPlatformMotions, type PlatformTickMotion } from "./platforms.js";
 import { liveAtExit, resolvePuzzleBoundary, shutterPhase, validTerminal } from "./puzzles.js";
-import { applyItemEvent, cellRect, objectBoothInReach, selectInteraction } from "./interactions.js";
-import { applyObjectArrival } from "./object-transfer.js";
+import { applyItemEvent, cellDefinition, cellRect, heldItemId, selectInteraction } from "./interactions.js";
 
 type StepInput = {
   room: RoomDefinition;
@@ -17,8 +18,6 @@ type StepInput = {
   avatars: readonly AvatarPose[];
   liveCommand: PlayerCommand;
   replay: ReplayStep;
-  transfer?: ObjectTransfer;
-  sendIssue?: (itemId: ObjectId, senderId: number, sendTick: Tick) => string | undefined;
 };
 
 type LandingInput = {
@@ -27,20 +26,7 @@ type LandingInput = {
   roster: readonly AvatarPose[];
   live: AvatarPose;
   tick: Tick;
-  transfer?: ObjectTransfer;
 };
-
-function arrivalAt(
-  room: RoomDefinition, transfer: ObjectTransfer | undefined, snapshot: RoomSnapshot, tick: Tick, avatars: readonly AvatarPose[],
-): { kind: "success"; snapshot: RoomSnapshot } | Extract<LandingResult, { kind: "break" }> {
-  if (transfer?.phase !== "armed" || transfer.arrivalTick !== tick || snapshot.objectArrivalApplied)
-    return { kind: "success", snapshot };
-  const arrival = applyObjectArrival(room, transfer, tick, snapshot.cells, avatars);
-  if (arrival.ok) return { kind: "success", snapshot: { ...snapshot, cells: arrival.cells, objectArrivalApplied: true } };
-  return { kind: "break", failure: { tick, fraction: { n: 0n, d: 1n }, snapshot: { ...snapshot, tick }, avatars,
-    affectedId: transfer.senderId, affectedRole: "replay", blockerKind: "item", blockerId: arrival.blockerId,
-    targetRect: cellRect(transfer.output, room.coordinateScale), reason: arrival.reason } };
-}
 
 function diagnostic(room: RoomDefinition, tick: Tick, code: string, message: string, avatarId?: number) {
   return { kind: "diagnostic" as const, diagnostic: { code, message, tick, roomId: room.id, avatarId } };
@@ -79,41 +65,76 @@ function compareConflicts(a: Conflict, b: Conflict): number {
 }
 
 function firstConflict(
-  room: RoomDefinition, solids: readonly Solid[], motions: readonly AvatarMotion[],
+  room: RoomDefinition, solids: readonly Solid[], motions: readonly AvatarMotion[], snapshot: RoomSnapshot,
+  platforms: readonly PlatformTickMotion[],
 ): Conflict | null {
   let earliest: Conflict | null = null;
+  const consider = (hit: Conflict) => {
+    if (!earliest || compareConflicts(hit, earliest) < 0) earliest = hit;
+  };
   for (const motion of motions) {
     const footprint = avatarFootprint({ ...motion, position: motion.path.from }, room);
     for (const solid of solids) {
       const fraction = firstSolidPenetration(motion.path, footprint, solid.rect);
       if (!fraction) continue;
-      const hit: Conflict = { fraction, affected: motion, blockerKind: solid.kind, blockerId: solid.id };
-      if (!earliest || compareConflicts(hit, earliest) < 0) earliest = hit;
+      consider({ fraction, affected: motion, blockerKind: solid.kind, blockerId: solid.id });
     }
+    const holding = heldItemId(snapshot.cells, motion.id) !== undefined;
     for (const passage of room.passages) {
-      const fraction = firstForbiddenPassagePenetration(motion.path, footprint, passage.rect, passage.allowedDirection);
+      const fraction = passage.emptyHands && holding
+        ? firstSolidPenetration(motion.path, footprint, passage.rect)
+        : firstForbiddenPassagePenetration(motion.path, footprint, passage.rect, passage.allowedDirection);
       if (!fraction) continue;
-      const hit: Conflict = { fraction, affected: motion, blockerKind: "passage", blockerId: passage.id };
-      if (!earliest || compareConflicts(hit, earliest) < 0) earliest = hit;
+      consider({ fraction, affected: motion, blockerKind: "passage", blockerId: passage.id });
+    }
+    const fall = firstUnsupportedTime(room, motion.path, platforms);
+    if (fall) consider({ fraction: fall.fraction, affected: motion, blockerKind: "pit", blockerId: fall.pit.id });
+    if (motion.role === "replay") {
+      const ride = firstInvalidRide(room, motion.path, platforms);
+      if (ride) consider({ fraction: ride.fraction, affected: motion, blockerKind: "platform", blockerId: ride.platformId });
     }
   }
 
   const pair = firstPairConflict(room, motions);
   if (pair) {
     const [affected, blocker] = pair.first.role === "replay" ? [pair.first, pair.second] : [pair.second, pair.first];
-    const hit: Conflict = { fraction: pair.fraction, affected, blockerKind: "avatar", blockerId: blocker.id };
-    if (!earliest || compareConflicts(hit, earliest) < 0) earliest = hit;
+    consider({ fraction: pair.fraction, affected, blockerKind: "avatar", blockerId: blocker.id });
   }
   return earliest;
 }
 
-function breakScene(conflict: Conflict, snapshot: RoomSnapshot, motions: readonly AvatarMotion[]): TimelineBreak {
+function snapshotAtImpact(snapshot: RoomSnapshot, platforms: readonly PlatformTickMotion[], fraction: Fraction): RoomSnapshot {
+  if (!platforms.length) return snapshot;
+  return { ...snapshot, platforms: Object.freeze(Object.fromEntries(platforms.map(deck => {
+    const position = Object.freeze(interpolatePlatform(deck, fraction));
+    const remaining = Math.abs(deck.to.x - position.x) + Math.abs(deck.to.y - position.y);
+    return [deck.id, Object.freeze({ progress: deck.progress - deck.direction * remaining, direction: deck.direction, position })];
+  }))) };
+}
+
+function fixedPlatforms(platforms: readonly PlatformTickMotion[], fraction: Fraction): readonly PlatformTickMotion[] {
+  return platforms.map(deck => {
+    const position = interpolatePlatform(deck, fraction);
+    return { ...deck, from: position, to: position, start: ZERO_FRACTION, end: ZERO_FRACTION };
+  });
+}
+
+function rideContacts(room: RoomDefinition, avatars: readonly AvatarPose[], platforms: readonly PlatformTickMotion[], time: Fraction) {
+  const contacts: Record<number, ObjectId> = Object.create(null);
+  for (const avatar of avatars) {
+    const platform = platformAtPose(room, avatar.position, platforms, time);
+    if (platform !== undefined) contacts[avatar.id] = platform;
+  }
+  return Object.freeze(contacts);
+}
+
+function breakScene(conflict: Conflict, snapshot: RoomSnapshot, motions: readonly AvatarMotion[], platforms: readonly PlatformTickMotion[]): TimelineBreak {
   const { fraction, affected, blockerId, blockerKind } = conflict;
   const avatars = motions.map(({ id, role, path }) => {
     const { x, y } = sampleMotion(path, fraction);
     return { id, role, position: { x: Number(x.n) / Number(x.d), y: Number(y.n) / Number(y.d) } };
   });
-  return { tick: snapshot.tick, snapshot, fraction, affectedId: affected.id, affectedRole: affected.role,
+  return { tick: snapshot.tick, snapshot: snapshotAtImpact(snapshot, platforms, fraction), fraction, affectedId: affected.id, affectedRole: affected.role,
     blockerKind, blockerId, avatars };
 }
 
@@ -165,23 +186,43 @@ export function simulateStep(input: StepInput): StepResult {
   if (!checked.ok) return { kind: "diagnostic", diagnostic: checked.error };
   const live = checked.value;
   const solids = effectiveSolids(room, snapshot);
-  const path = resolveLiveMotion(room, live, liveCommand.direction, solids);
+  const platforms = platformTickMotions(room, snapshot);
+  const walking = resolveLiveMotion(room, live, liveCommand.direction, solids, heldItemId(snapshot.cells, live.id) !== undefined);
+  const path = resolvePlatformMotion(room, walking, platforms, snapshot.rideContacts?.[live.id]);
   const motions: readonly AvatarMotion[] = [{ id: live.id, role: "live", path }, ...replay.motions];
 
-  const conflict = firstConflict(room, solids, motions);
-  if (conflict) return { kind: "break", failure: breakScene(conflict, snapshot, motions) };
-  return resolveBoundary(input, motions, solids);
+  const conflict = firstConflict(room, solids, motions, snapshot, platforms);
+  if (conflict) return { kind: "break", failure: breakScene(conflict, snapshot, motions, platforms) };
+  return resolveBoundary(input, motions, solids, platforms);
 }
 
 // Resolve retirements and arrivals before applying item events and transitions.
-export function resolveBoundary(input: StepInput, motions: readonly AvatarMotion[], solids: readonly Solid[]): StepResult {
-  const { room, replay, snapshot, liveCommand, transfer } = input;
+export function resolveBoundary(input: StepInput, motions: readonly AvatarMotion[], solids: readonly Solid[],
+  platforms = platformTickMotions(input.room, input.snapshot)): StepResult {
+  const { room, replay, snapshot, liveCommand } = input;
   const tick = snapshot.tick + 1;
   const ending = new Map(motions.map(({ id, role, path }) => [id, { id, role, position: path.to }]));
+  let cells: Readonly<Record<ObjectId, CellLocation>> = snapshot.cells ?? Object.freeze(Object.create(null));
+  let versions: Readonly<Record<ObjectId, CellVersion>> | undefined = snapshot.cellVersions;
+  const itemFailure = (actor: AvatarPose, blockerKind: "item" | "socket" | "portal", blockerId: ObjectId,
+    reason: string, targetRect: TimelineBreak["targetRect"], avatars: readonly AvatarPose[]): StepResult => ({
+    kind: "break", failure: { tick, fraction: { n: 0n, d: 1n }, affectedId: actor.id, affectedRole: actor.role,
+      blockerKind, blockerId, targetRect, reason,
+      snapshot: Object.freeze({ ...snapshotAtImpact(snapshot, platforms, ONE_FRACTION), tick }), avatars: Object.freeze(avatars) },
+  });
   for (const event of replay.terminals) {
     const avatar = ending.get(event.id);
     if (!avatar || event.tick !== tick || !validTerminal(room, event, avatar)) {
       return diagnostic(room, tick, "invalid-terminal", "The replay's terminal event must match its final machine pose.", event.id);
+    }
+    const held = heldItemId(cells, event.id);
+    if (held !== event.itemId) return itemFailure(avatar, "item", event.itemId ?? held!,
+      event.itemId ? "The replay must bring its recorded cell to the machine." : "The replay reached the machine carrying an unexpected cell.",
+      room.machine.rect, motions.map(({ id, role, path }) => ({ id, role, position: path.to })));
+    if (held !== undefined) {
+      const remaining = { ...cells };
+      delete remaining[held];
+      cells = Object.freeze(remaining);
     }
     ending.delete(event.id);
   }
@@ -189,96 +230,78 @@ export function resolveBoundary(input: StepInput, motions: readonly AvatarMotion
   const nextAvatars = [...ending.values(), ...replay.births].sort((a, b) => a.id - b.id);
   if (replay.births.length) {
     const placements = nextAvatars.map(stationaryMotion);
-    const conflict = firstConflict(room, solids, placements);
-    if (conflict) return { kind: "break", failure: breakScene(conflict, { ...snapshot, tick }, placements) };
+    const stopped = fixedPlatforms(platforms, ONE_FRACTION);
+    const conflict = firstConflict(room, solids, placements, snapshot, stopped);
+    if (conflict) return { kind: "break", failure: breakScene(conflict, { ...snapshot, tick }, placements, stopped) };
   }
 
   const live = nextAvatars.find(avatar => avatar.role === "live");
   if (!live) return diagnostic(room, tick, "invalid-roster", "The boundary is missing its live avatar.");
-  const arrival = arrivalAt(room, transfer, snapshot, tick, nextAvatars);
-  if (arrival.kind === "break") return arrival;
-  const arrived = arrival.snapshot;
-  let cells: Readonly<Record<ObjectId, CellLocation>> = arrived.cells ?? Object.freeze(Object.create(null));
+  for (const { avatarId, version } of replay.birthItems ?? []) {
+    if (!replay.births.some(avatar => avatar.id === avatarId) || Object.hasOwn(cells, version.id) ||
+      Object.hasOwn(versions ?? {}, version.id) || !room.cells.some(cell => cell.id === version.baseId) ||
+      heldItemId(cells, avatarId) !== undefined)
+      return diagnostic(room, tick, "invalid-item-birth", "A replay arrived with an invalid cell version.", avatarId);
+    versions = Object.freeze({ ...versions, [version.id]: version });
+    cells = Object.freeze({ ...cells, [version.id]: Object.freeze({ kind: "carried", avatarId } as const) });
+  }
   const actions = [...(replay.itemActions ?? [])].sort((a, b) => a.actorId - b.actorId);
   const acted = new Set<number>();
   for (const action of actions) {
     if (acted.has(action.actorId)) return diagnostic(room, tick, "invalid-item-action", "A replay has duplicate item actions on one boundary.", action.actorId);
     acted.add(action.actorId);
     const actor = ending.get(action.actorId);
-    if (actor?.role !== "replay" || action.tick !== tick || !room.cells.some(cell => cell.id === action.itemId))
-      return diagnostic(room, tick, "invalid-item-action", "Replay item action names an invalid actor, tick, or item.", action.actorId);
+    if (actor?.role !== "replay" || action.tick !== tick)
+      return diagnostic(room, tick, "invalid-item-action", "Replay item action names an invalid actor or tick.", action.actorId);
     if (action.kind === "install" && !room.sockets.some(socket => socket.id === action.socketId))
       return diagnostic(room, tick, "invalid-item-action", "Replay item action names an undefined socket.", action.actorId);
-    if (action.kind === "send") {
-      if (transfer?.phase !== "armed" || !arrived.objectArrivalApplied || transfer.boothId !== action.boothId ||
-        transfer.itemId !== action.itemId || transfer.senderId !== action.actorId || transfer.sendTick !== tick ||
-        actor.position.x !== action.contact.x || actor.position.y !== action.contact.y || !objectBoothInReach(room, actor)) {
-        return diagnostic(room, tick, "invalid-send-receipt", "The recorded send does not match the object transfer or booth pose.", action.actorId);
-      }
-      continue;
-    }
-    const changed = applyItemEvent(room, cells, actor, action);
+    const changed = applyItemEvent(room, cells, actor, action, versions);
     if (!changed) {
       const socket = action.kind === "install" ? room.sockets.find(item => item.id === action.socketId) : undefined;
-      const location = snapshot.cells?.[action.itemId];
-      const targetRect = socket?.rect ?? cellRect(action.kind === "pickup" && location?.kind === "ground"
+      const portal = action.kind === "portal" ? room.portals?.find(item => item.id === action.portalId) : undefined;
+      const location = cells[action.itemId];
+      const targetRect = socket?.rect ?? (portal ? cellRect(portal.output, room.coordinateScale) : undefined) ?? cellRect(action.kind === "pickup" && location?.kind === "ground"
         ? location.position : action.contact, room.coordinateScale);
-      const blockerKind = action.kind === "install" ? "socket" : "item";
+      const blockerKind = action.kind === "install" ? "socket" : action.kind === "portal" ? "portal" : "item";
       const reason = {
         pickup: "The recorded pickup needs the same cell within reach and free hands.",
         drop: "The recorded drop needs the same held cell and a clear floor spot.",
         install: "The recorded installation needs the same held cell and an empty socket within reach.",
+        portal: "The recorded transfer needs the same held cell, portal input and clear output.",
       }[action.kind];
-      const failure: TimelineBreak = { tick, fraction: { n: 0n, d: 1n }, affectedId: actor.id, affectedRole: actor.role,
-        blockerKind, blockerId: action.kind === "install" ? (socket?.id ?? action.socketId) : action.itemId,
-        targetRect, reason,
-        snapshot: Object.freeze({ ...snapshot, tick }), avatars: Object.freeze(nextAvatars) };
-      return { kind: "break", failure };
+      const blockerId = action.kind === "install" ? action.socketId : action.kind === "portal" ? action.portalId : action.itemId;
+      return itemFailure(actor, blockerKind, blockerId, reason, targetRect, nextAvatars);
     }
     cells = changed;
   }
-  // A replay cannot retire while it owns a cell; ownership must be released first.
-  for (const event of replay.terminals) {
-    if (Object.values(cells).some(location => location.kind === "carried" && location.avatarId === event.id))
-      return diagnostic(room, tick, "orphaned-item", "A replay cannot retire while carrying a cell.", event.id);
-  }
-
   const exitsNow = liveAtExit(room, live);
-  const liveChoice = liveCommand.actionPressed && !exitsNow ? selectInteraction(room, cells, live, {
-    tick, transfer, sendIssue: (itemId, senderId) =>
-      input.sendIssue ? input.sendIssue(itemId, senderId, tick) : "The object booth is unavailable.",
-  }) : undefined;
+  const liveChoice = liveCommand.actionPressed && !exitsNow ? selectInteraction(room, cells, live, versions) : undefined;
   let liveItemEvent: ItemEvent | undefined;
-  let objectTransfer: ObjectTransfer | undefined;
   let activation: Activation | null = null;
-  if (liveChoice?.kind === "rewind") activation = { tick, position: live.position };
-  else if (liveChoice?.kind === "send" && room.objectBooth) {
-    const booth = room.objectBooth;
-    objectTransfer = Object.freeze({ phase: "pending", boothId: booth.id, itemId: liveChoice.itemId,
-      senderId: live.id, sendTick: tick, arrivalTick: tick - booth.rewindTicks, output: booth.output });
-    liveItemEvent = { ...liveChoice, tick };
-    cells = Object.freeze({ ...cells, [objectTransfer.itemId]: Object.freeze({ kind: "in-transit" as const }) });
-  }
-  else if (liveChoice?.kind === "pickup" || liveChoice?.kind === "drop" || liveChoice?.kind === "install") {
+  if (liveChoice?.kind === "rewind") activation = { tick, position: live.position,
+    ...(liveChoice.itemId !== undefined ? { itemId: liveChoice.itemId } : {}) };
+  else if (liveChoice?.kind === "pickup" || liveChoice?.kind === "drop" || liveChoice?.kind === "install" || liveChoice?.kind === "portal") {
     const event: ItemEvent = { ...liveChoice, tick };
-    const changed = applyItemEvent(room, cells, live, event);
+    const changed = applyItemEvent(room, cells, live, event, versions);
     if (!changed) return diagnostic(room, tick, "live-item-action", "The selected live item action was rejected.", live.id);
     liveItemEvent = event;
     cells = changed;
   }
-  const painted = { ...arrived, cells, ...resolvePaint(room, snapshot, nextAvatars, motions) };
+  const painted = { ...snapshot, cells, cellVersions: versions,
+    ...(platforms.length ? { rideContacts: rideContacts(room, nextAvatars, platforms, ONE_FRACTION) } : {}),
+    ...resolvePaint(room, snapshot, nextAvatars, motions) };
   const nextSnapshot = resolveOccupancy(room, painted, nextAvatars, tick);
   return {
     kind: "success", nextSnapshot, motions, nextAvatars,
     liveExit: exitsNow,
     liveActivation: activation,
     ...(liveItemEvent ? { liveItemEvent } : {}),
-    ...(objectTransfer ? { objectTransfer } : {}),
-    ...(room.objectBooth && (liveChoice?.kind === "hold" || liveChoice?.kind === "none") ? { interactionNotice: liveChoice.reason } : {}),
+    ...(liveChoice?.kind === "hold" || liveChoice?.kind === "none" ? { interactionNotice: liveChoice.reason } :
+      liveChoice?.kind === "portal" ? { interactionNotice: "Cell delivered to the portal output." } : {}),
   };
 }
 
-export function validateLanding({ room, restored, roster, live, tick, transfer }: LandingInput): LandingResult {
+export function validateLanding({ room, restored, roster, live, tick }: LandingInput): LandingResult {
   if (!Number.isSafeInteger(tick) || restored.tick !== tick) {
     return diagnostic(room, tick, "invalid-landing-tick", "The restored snapshot must match the rewind destination.");
   }
@@ -289,9 +312,9 @@ export function validateLanding({ room, restored, roster, live, tick, transfer }
   }
 
   const placement = avatars.map(stationaryMotion);
-  const conflict = firstConflict(room, effectiveSolids(room, restored), placement);
-  if (conflict) return { kind: "break", failure: breakScene(conflict, restored, placement) };
-  const arrival = arrivalAt(room, transfer, restored, tick, avatars);
-  if (arrival.kind === "break") return arrival;
-  return { kind: "success", snapshot: resolveOccupancy(room, arrival.snapshot, avatars, tick), roster: avatars };
+  const platforms = stationaryPlatformMotions(room, restored);
+  const conflict = firstConflict(room, effectiveSolids(room, restored), placement, restored, platforms);
+  if (conflict) return { kind: "break", failure: breakScene(conflict, restored, placement, platforms) };
+  const landing = platforms.length ? { ...restored, rideContacts: rideContacts(room, avatars, platforms, ZERO_FRACTION) } : restored;
+  return { kind: "success", snapshot: resolveOccupancy(room, landing, avatars, tick), roster: avatars };
 }

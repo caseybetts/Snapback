@@ -1,26 +1,29 @@
 import { avatarFootprint, contains, machineReach, overlapsInterior } from "./geometry.js";
-import type { AvatarId, AvatarPose, CellLocation, ItemEvent, ObjectId, ObjectTransfer, Rect, RoomDefinition, Vec2 } from "./types.js";
+import type { AvatarId, AvatarPose, CellLocation, CellVersion, ItemEvent, ObjectId, Rect, RoomDefinition, Vec2 } from "./types.js";
 
 type CellLocations = Readonly<Record<ObjectId, CellLocation>>;
+type CellVersions = Readonly<Record<ObjectId, CellVersion>>;
 type ObjectRegion = { readonly id: ObjectId; readonly rect: Rect };
 
 export type InteractionChoice =
-  | { readonly kind: "rewind" }
-  | { readonly kind: "send"; readonly boothId: ObjectId; readonly itemId: ObjectId; readonly contact: Vec2 }
+  | { readonly kind: "rewind"; readonly itemId?: ObjectId }
+  | { readonly kind: "portal"; readonly portalId: ObjectId; readonly itemId: ObjectId; readonly contact: Vec2 }
   | { readonly kind: "hold"; readonly itemId: ObjectId; readonly reason: string }
   | { readonly kind: "pickup"; readonly itemId: ObjectId; readonly contact: Vec2 }
   | { readonly kind: "install"; readonly itemId: ObjectId; readonly socketId: ObjectId; readonly contact: Vec2 }
   | { readonly kind: "drop"; readonly itemId: ObjectId; readonly position: Vec2; readonly contact: Vec2 }
   | { readonly kind: "none"; readonly reason: string };
 
-export interface InteractionContext {
-  readonly transfer?: ObjectTransfer;
-  readonly tick: number;
-  readonly sendIssue?: (itemId: ObjectId, senderId: AvatarId) => string | undefined;
+export function cellDefinition(room: RoomDefinition, itemId: ObjectId, versions?: CellVersions) {
+  const baseId = Object.hasOwn(versions ?? {}, itemId) ? versions![itemId]!.baseId : itemId;
+  return room.cells.find(cell => cell.id === baseId);
 }
 
-export function objectBoothInReach(room: RoomDefinition, actor: AvatarPose): boolean {
-  return !!room.objectBooth && overlapsInterior(avatarFootprint(actor, room), room.objectBooth.rect);
+export function heldItemId(cells: CellLocations, avatarId: AvatarId): ObjectId | undefined {
+  return Object.keys(cells).find(id => {
+    const location = cells[id];
+    return location?.kind === "carried" && location.avatarId === avatarId;
+  });
 }
 
 const CELL_HALF_SIZE = 32;
@@ -37,13 +40,6 @@ function center(rect: Rect): Vec2 {
     x: rect.left + (rect.right - rect.left) / 2,
     y: rect.top + (rect.bottom - rect.top) / 2,
   };
-}
-
-function heldCell(room: RoomDefinition, cells: CellLocations, avatarId: AvatarId) {
-  return room.cells.find(cell => {
-    const location = cells[cell.id];
-    return location?.kind === "carried" && location.avatarId === avatarId;
-  });
 }
 
 function socketOccupied(cells: CellLocations, socketId: ObjectId): boolean {
@@ -71,41 +67,36 @@ export function canPlaceCell(room: RoomDefinition, cells: CellLocations, positio
   if (!Object.values(box).every(Number.isSafeInteger) || !contains(room.bounds, box)) return false;
   const obstacles = [
     ...room.walls, ...room.doors, ...room.passages, ...room.bridges, ...room.shutters,
-    ...room.relays, room.machine, room.exit, ...room.sockets, ...(room.objectBooth ? [room.objectBooth] : []),
+    ...room.relays, room.machine, room.exit, ...room.sockets, ...(room.portals ?? []), ...(room.pits ?? []),
   ];
   if (obstacles.some(({ rect }) => overlapsInterior(box, rect))) return false;
   return !Object.values(cells).some(location =>
     location.kind === "ground" && overlapsInterior(box, cellRect(location.position, room.coordinateScale)));
 }
 
-export function selectInteraction(room: RoomDefinition, cells: CellLocations, actor: AvatarPose, context?: InteractionContext): InteractionChoice {
+export function selectInteraction(room: RoomDefinition, cells: CellLocations, actor: AvatarPose, versions?: CellVersions): InteractionChoice {
   const footprint = avatarFootprint(actor, room);
-  const held = heldCell(room, cells, actor.id);
+  const itemId = heldItemId(cells, actor.id);
+  const heldType = itemId === undefined ? undefined : cellDefinition(room, itemId, versions)?.type;
   if (machineReach(room, actor)) {
-    if (!held && context?.transfer?.phase === "pending" && context.tick - room.machine.rewindTicks > context.transfer.arrivalTick)
-      return { kind: "none", reason: "Too late to reach the cell's arrival. Restart to try again." };
-    return held
-      ? { kind: "hold", itemId: held.id, reason: "Step outside to drop or use the cell." }
-      : { kind: "rewind" };
+    return itemId === undefined ? { kind: "rewind" } : { kind: "rewind", itemId };
   }
 
-  const booth = room.objectBooth;
-  if (booth && objectBoothInReach(room, actor)) {
-    if (!held) return { kind: "none", reason: `Bring the ${booth.accepts} cell to the object booth.` };
-    const reason = context?.transfer ? "The object booth has already sent its cell."
-      : held.type !== booth.accepts ? `The object booth accepts only ${booth.accepts} cells.`
-      : context?.sendIssue?.(held.id, actor.id);
-    return reason ? { kind: "hold", itemId: held.id, reason }
-      : { kind: "send", boothId: booth.id, itemId: held.id, contact: actor.position };
+  const portal = (room.portals ?? []).find(candidate => overlapsInterior(footprint, candidate.rect));
+  if (portal) {
+    if (itemId === undefined) return { kind: "none", reason: `Bring a ${portal.accepts} cell to the portal.` };
+    if (heldType !== portal.accepts)
+      return { kind: "hold", itemId, reason: `The portal accepts only ${portal.accepts} cells.` };
+    if (!canPlaceCell(room, cells, portal.output)) return { kind: "hold", itemId, reason: "The portal output is occupied." };
+    return { kind: "portal", portalId: portal.id, itemId, contact: actor.position };
   }
 
-  if (!held) {
+  if (itemId === undefined) {
     const reachable: ObjectRegion[] = [];
-    for (const cell of room.cells) {
-      const location = cells[cell.id];
+    for (const [id, location] of Object.entries(cells)) {
       if (location?.kind !== "ground") continue;
       const rect = cellRect(location.position, room.coordinateScale);
-      if (overlapsInterior(footprint, rect)) reachable.push({ id: cell.id, rect });
+      if (overlapsInterior(footprint, rect)) reachable.push({ id, rect });
     }
     const candidate = closest(actor.position, reachable);
     return candidate
@@ -114,27 +105,27 @@ export function selectInteraction(room: RoomDefinition, cells: CellLocations, ac
   }
 
   const sockets = room.sockets.filter(socket => overlapsInterior(footprint, socket.rect));
-  const matching = sockets.filter(socket => socket.accepts === held.type);
+  const matching = sockets.filter(socket => socket.accepts === heldType);
   const socket = closest(actor.position, matching.filter(candidate => !socketOccupied(cells, candidate.id)));
-  if (socket) return { kind: "install", itemId: held.id, socketId: socket.id, contact: center(socket.rect) };
+  if (socket) return { kind: "install", itemId, socketId: socket.id, contact: center(socket.rect) };
   if (sockets.length) {
     const reason = matching.length ? "Socket occupied." : "Cell does not match this socket.";
-    return { kind: "hold", itemId: held.id, reason };
+    return { kind: "hold", itemId, reason };
   }
   return canPlaceCell(room, cells, actor.position)
-    ? { kind: "drop", itemId: held.id, position: actor.position, contact: actor.position }
-    : { kind: "hold", itemId: held.id, reason: "No clear place to drop the cell." };
+    ? { kind: "drop", itemId, position: actor.position, contact: actor.position }
+    : { kind: "hold", itemId, reason: "No clear place to drop the cell." };
 }
 
-export function applyItemEvent(room: RoomDefinition, cells: CellLocations, actor: AvatarPose, event: ItemEvent): CellLocations | null {
-  const cell = room.cells.find(candidate => candidate.id === event.itemId);
+export function applyItemEvent(room: RoomDefinition, cells: CellLocations, actor: AvatarPose, event: ItemEvent, versions?: CellVersions): CellLocations | null {
+  const cell = cellDefinition(room, event.itemId, versions);
   const location = cells[event.itemId];
   const footprint = avatarFootprint(actor, room);
   if (!cell || !location || machineReach(room, actor)) return null;
   let next: CellLocation;
   switch (event.kind) {
     case "pickup":
-      if (location.kind !== "ground" || heldCell(room, cells, actor.id) ||
+      if (location.kind !== "ground" || heldItemId(cells, actor.id) !== undefined ||
           !overlapsInterior(footprint, cellRect(location.position, room.coordinateScale))) return null;
       next = { kind: "carried", avatarId: actor.id };
       break;
@@ -152,9 +143,14 @@ export function applyItemEvent(room: RoomDefinition, cells: CellLocations, actor
       next = { kind: "installed", socketId: socket.id };
       break;
     }
-    case "send":
-      // A send receipt is handled by the transfer transaction.
-      return null;
+    case "portal": {
+      const portal = room.portals?.find(candidate => candidate.id === event.portalId);
+      if (!portal || cell.type !== portal.accepts || location.kind !== "carried" || location.avatarId !== actor.id ||
+        event.contact.x !== actor.position.x || event.contact.y !== actor.position.y ||
+        !overlapsInterior(footprint, portal.rect) || !canPlaceCell(room, cells, portal.output)) return null;
+      next = { kind: "ground", position: portal.output };
+      break;
+    }
   }
   return Object.freeze({ ...cells, [event.itemId]: Object.freeze(next) });
 }

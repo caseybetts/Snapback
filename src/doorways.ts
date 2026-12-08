@@ -5,7 +5,7 @@ import { overlapsInterior } from "./geometry.js";
 /** Extend each room's original start/finish lanes to the outside edge. */
 export function withEdgeDoors(room: RoomAsset): RoomAsset {
   const { bounds, movement } = room;
-  const radius = Math.max(movement.halfWidth, movement.halfHeight) + 32;
+  const radius = Math.max(movement.halfWidth, movement.halfHeight) + 100;
   const exitY = (room.exit.rect.top + room.exit.rect.bottom) / 2;
   const entryLane: Rect = { left: bounds.left, right: room.entry.x + radius,
     top: room.entry.y - radius, bottom: room.entry.y + radius };

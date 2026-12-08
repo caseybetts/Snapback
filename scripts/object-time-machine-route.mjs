@@ -2,8 +2,8 @@ const directions = { east:"east", west:"west", north:"north", south:"south" };
 const TILE = 256;
 const live = session => session.readView().avatars.find(avatar => avatar.role === "live");
 
-/** R48 teaching-room route using only the player command interface. */
-export function runObjectTimeMachineRoute(session, observe = () => {}) {
+/** R56 portal-room route using only the player command interface. */
+export function runObjectPortalRoute(session, observe = () => {}) {
   const id = session.readView().room.id;
   const scale = session.readView().room.coordinateScale;
   const commands = [];
@@ -37,41 +37,20 @@ export function runObjectTimeMachineRoute(session, observe = () => {}) {
   const action = () => step("idle", true);
   const state = () => session.readView();
   const cell = () => state().snapshot.cells["amber-cell"];
-  const waitUntil = tick => {
-    while (state().tick < tick && state().mode === "playing") step();
-  };
 
-  // Record the long carry through the westbound lane and send at the booth.
-  moveTo("x", 15); moveTo("y", 10); moveTo("x", 17);
-  action();
-  if (cell()?.kind !== "carried") throw new Error(id + " failed to pick up the amber cell at " + JSON.stringify(live(session).position) + " tick " + state().tick);
-  moveTo("y", 8.5); moveTo("x", 3); moveTo("y", 11);
-  action();
-  if (!state().objectTransfer) throw new Error(id + " failed to send the cell at the booth");
+  moveTo("x", 4); moveTo("y", 8); action();
+  if (cell()?.kind !== "carried") throw new Error(id + " failed to pick up the amber cell");
+  moveTo("x", 8); action();
+  if (cell()?.kind !== "ground" || cell()?.position?.x !== 13 * TILE * scale)
+    throw new Error(id + " portal did not deliver the cell to its marked output: " + JSON.stringify(cell()));
 
-  // Return to the machine and rewind early enough to reach the future tray.
-  moveTo("x", 5); moveTo("y", 9);
-  action();
-  if (!state().objectTransfer || state().tick >= state().objectTransfer.arrivalTick + session.readView().room.machine.rewindTicks)
-    throw new Error(id + " missed the object arrival rewind window");
-
-  // Meet the first replay at the upper bridge, then wait safely beside the tray.
-  let guard = 0;
-  while (live(session).position.x / (scale * TILE) < 8.6 && guard++ < 200) step("north-east");
-  if (guard >= 200) throw new Error(id + " missed the bridge approach");
-  moveTo("y", 4);
-  while (!state().snapshot.bridges["receiver-bridge"]?.occupied && guard++ < 500) step();
-  if (guard >= 500) throw new Error(id + " replay did not reach the receiver bridge");
-  moveTo("x", 13.25); moveTo("y", 3);
-  while (!state().snapshot.objectArrivalApplied && guard++ < 1000) step();
-  if (guard >= 1000) throw new Error(id + " object did not arrive at the tray");
-  moveTo("x", 14);
-  action();
-  if (cell()?.kind !== "carried") throw new Error(id + " failed to retrieve the delivered cell");
-  moveTo("x", 16); action();
-  if (cell()?.kind !== "installed") throw new Error(id + " failed to install the delivered cell");
-  waitUntil(623);
-  moveTo("x", 20);
+  // Cross the one-way passage empty-handed, then retrieve and install the cell.
+  moveTo("x", 5); moveTo("y", 2.25); moveTo("x", 12); moveTo("y", 8);
+  moveTo("x", 13); action();
+  if (cell()?.kind !== "carried") throw new Error(id + " failed to retrieve the portal output");
+  moveTo("x", 14.5); action();
+  if (cell()?.kind !== "installed") throw new Error(id + " failed to install the portal-delivered cell");
+  moveTo("y", 6); moveTo("x", 20); moveTo("y", 3);
   for (let count = 0; state().mode === "playing" && count < 100; count++) step("east");
   if (state().mode !== "exiting") throw new Error(id + " did not reach the exit");
   if (session.finishPresentation) {
@@ -80,6 +59,9 @@ export function runObjectTimeMachineRoute(session, observe = () => {}) {
   }
   return commands;
 }
+
+// Kept as an alias for older unit fixtures that imported the former helper name.
+export const runObjectTimeMachineRoute = runObjectPortalRoute;
 
 /** R42/R47 route through the painted upper plate path and the lower machine bay. */
 export function runReturnRoute(session, observe = () => {}) {

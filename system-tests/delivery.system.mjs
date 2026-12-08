@@ -44,6 +44,7 @@ test("delivered page, styling, and browser module graph are served", async () =>
     }
   }
   assert.ok(visited.size > 1, "entry module has a delivered dependency graph");
+  assert.ok([...visited].some(url => url.endsWith("/js/rooms/pitCrossing.js")), "the local server delivers nested room modules");
 });
 
 test("delivered game page exposes the playable surface and controls", async () => {

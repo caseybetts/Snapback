@@ -58,3 +58,15 @@
 - **R48** Include a new feature of an object-only time machine that the avatar can put in the object and have it travel back in time. This could potentially be use to double up objects which is good, but maybe have a cooldown on that time machine so that not too many objects can be created.
 - **R49** Entrance and exit should not be shapes on the map, they should be holes or gaps in the wall that the avatar can pass through.
 
+## Post Fourth Playtest
+- **R50** Need to retest the mobile functionality. Currently not working.
+- **R51** Must have a clock at the top. Not too big, but clearly visible. The round starts at 00:00. Clock format is mm:ss. Clock will go negative for times earlier than 00:00. Clock must represent the time that the current avatar is experiencing.
+- **R52** Code must have as simple way as possible to create and edit levels. This can all be done within the code, but I want a way for a human coder to be able to make edits to levels if needed.
+- **R53** The game must have levels with a pit feature where the avatar will fall in and die if entered.
+- **R54** The game must have a moving platform feature. Some of the platforms can be turned on or off. This should lead to a mechanic of needing to turn on a platform then go back in time in order to get on the platform. The avatar should be able to get on the platform and ride them. If they get off the platform when it is not within a few pixels of being adjacent to floor then the avatar falls and dies.
+- **R55** The time machine does not need to require empty hands to activate. So you should be able to take objects back in time if you are holding them while the time machine is activated.
+- **R56** The object time machine is not needed any longer. Instead it should be an object portal. The avatar can put the object in one portal and it will appear out another portal.
+
+## Post Fifth Playtest
+- New Feature: a 'switch door'. This is a set of two or more doors with one open and one or more closed (or vice versa). A when a switch is pressed the doors will toggle their open/closed status.
+- Playtest finding: spacebar is not functional until the player clicks within the game map. This is an extra step that should not be needed. After a player selects a level the Levels button is still selected and the spacebar clicks it. There must be a smooth transistion between choosing a level and playing.

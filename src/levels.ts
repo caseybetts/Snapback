@@ -1,11 +1,11 @@
 import { scaleRoom } from "./coordinates.js";
 import { POSITION_SCALE, type CardinalDirection } from "./types.js";
 import {
-  TICK_RATE, type CellDefinition, type CellLocation, type Diagnostic, type MovementConfig, type ObjectBooth, type ObjectId, type Rect, type Region, type SocketDefinition,
+  TICK_RATE, type CellDefinition, type CellLocation, type Diagnostic, type MovementConfig, type ObjectPortal, type ObjectId, type PlatformDefinition, type Rect, type Region, type SocketDefinition,
   type Result, type RoomDefinition, type Solid, type ValidatedLevelPack, type Vec2,
 } from "./types.js";
 import { contains, overlapsInterior } from "./geometry.js";
-import { canPlaceCell } from "./interactions.js";
+import { canPlaceCell, cellRect } from "./interactions.js";
 
 export interface RoomAsset {
   entryDoor?: Region & { inward: CardinalDirection };
@@ -18,11 +18,13 @@ export interface RoomAsset {
   walls: readonly Region[];
   entry: Vec2;
   machine: Region & { activationCenter: Vec2; rewindSeconds: number };
-  objectBooth?: ObjectBooth;
+  portals?: readonly ObjectPortal[];
+  pits?: readonly Region[];
+  platforms?: readonly PlatformDefinition[];
   exit: Region;
-  plates: readonly (Region & { doorId: string })[];
+  plates: readonly (Region & { doorId?: string })[];
   doors: readonly (Region & { initialOpen: boolean })[];
-  passages?: readonly (Region & { allowedDirection: CardinalDirection })[];
+  passages?: readonly (Region & { allowedDirection: CardinalDirection; emptyHands?: boolean })[];
   relays?: readonly (Region & { doorId: string })[];
   bridges?: readonly Region[];
   shutters?: readonly (Region & { periodTicks: number; openTicks: number; phaseOffsetTicks: number })[];
@@ -174,7 +176,9 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
   const doorById = new Map(doors.map(door => [door.id, door]));
   const plates = Object.freeze(array(room.plates, "plates").map((plate, index) => {
     const field = "plates." + index;
-    const doorId = identifier(record(plate, field).doorId, field + ".doorId");
+    const rawDoorId = record(plate, field).doorId;
+    if (rawDoorId === undefined) return Object.freeze({ ...region(plate, field), doorId: undefined });
+    const doorId = identifier(rawDoorId, field + ".doorId");
     const door = doorById.get(doorId);
     requireValue(door, field + ".doorId", "Plate must link to an existing door.");
     requireValue(!door.initialOpen, field + ".doorId", "A plate-operated door must start closed in the empty room.");
@@ -183,10 +187,13 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
 
   const passages = Object.freeze((room.passages === undefined ? [] : array(room.passages, "passages")).map((value, index) => {
     const field = "passages." + index;
-    const direction = record(value, field).allowedDirection;
+    const raw = record(value, field);
+    const direction = raw.allowedDirection;
     requireValue(direction === "north" || direction === "south" || direction === "east" || direction === "west",
       field + ".allowedDirection", "Expected a cardinal direction.");
-    return Object.freeze({ ...region(value, field), allowedDirection: direction });
+    requireValue(raw.emptyHands === undefined || typeof raw.emptyHands === "boolean", field + ".emptyHands", "Expected a boolean cargo restriction.");
+    return Object.freeze({ ...region(value, field), allowedDirection: direction,
+      ...(raw.emptyHands === undefined ? {} : { emptyHands: raw.emptyHands }) });
   }));
   const relays = Object.freeze((room.relays === undefined ? [] : array(room.relays, "relays")).map((value, index) => {
     const field = "relays." + index;
@@ -216,7 +223,7 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
     const field = `cells.${index}`;
     const rawCell = record(value, field);
     const id = identifier(rawCell.id, field + ".id");
-    requireValue(!ids.has(id), field + ".id", "Object IDs must be unique."); ids.add(id);
+    requireValue(!ids.has(id) && !id.startsWith("@rewind/"), field + ".id", "Cell IDs must be unique and cannot use the rewind namespace."); ids.add(id);
     const type = identifier(rawCell.type, field + ".type");
     const initialPosition = point(rawCell.initialPosition, field + ".initialPosition");
     return Object.freeze({ id, type, initialPosition });
@@ -267,24 +274,71 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
   const landing = footprint(point(machineRaw.activationCenter, "machine.activationCenter"), movement, "machine");
   requireValue(contains(machine.rect, landing) && !walls.some(wall => overlapsInterior(wall.rect, landing)),
     "machine.activationCenter", "Expected a clear pose wholly inside the machine.");
-  let objectBooth: ObjectBooth | undefined;
-  if (room.objectBooth !== undefined) {
-    const field = "objectBooth";
-    const rawBooth = record(room.objectBooth, field);
-    const booth = region(room.objectBooth, field);
-    const accepts = identifier(rawBooth.accepts, field + ".accepts");
-    const rewindTicks = integer(rawBooth.rewindTicks, field + ".rewindTicks");
-    const output = point(rawBooth.output, field + ".output");
-    requireValue(rewindTicks > 0 && rewindTicks < machine.rewindTicks, field + ".rewindTicks",
-      "Object travel must be positive and shorter than the avatar rewind.");
-    requireValue(cells.some(cell => cell.type === accepts), field + ".accepts", "Object booth type must match a room cell.");
-    const r = booth.rect;
+  const obstructions = [...walls, ...doors, ...passages, ...bridges, ...shutters, ...relays];
+  const pits = Object.freeze((room.pits === undefined ? [] : array(room.pits, "pits"))
+    .map((value, index) => Object.freeze(region(value, `pits.${index}`))));
+  const floorAnchors = [...plates, ...sockets, machine, exit, ...(entryDoor ? [entryDoor] : []), ...(exitDoor ? [exitDoor] : [])];
+  for (const [index, pit] of pits.entries()) {
+    requireValue(!overlapsInterior(entryBox, pit.rect) && ![...obstructions, ...floorAnchors, ...pits.slice(0, index)]
+      .some(item => overlapsInterior(item.rect, pit.rect)), `pits.${index}.rect`, "Pits must be separate from obstacles, room anchors and other pits.");
+  }
+  const platformEnvelopes: Rect[] = [];
+  const platforms = Object.freeze((room.platforms === undefined ? [] : array(room.platforms, "platforms")).map((value, index): PlatformDefinition => {
+    const field = `platforms.${index}`;
+    const raw = record(value, field);
+    const deck = region(value, field);
+    const pitId = identifier(raw.pitId, field + ".pitId");
+    const pit = pits.find(candidate => candidate.id === pitId);
+    requireValue(pit, field + ".pitId", "Platform must link to an existing pit.");
+    const end = point(raw.end, field + ".end");
+    const speed = integer(raw.speed, field + ".speed");
+    requireValue((end.x !== 0) !== (end.y !== 0), field + ".end", "Platform needs two distinct stops on one axis.");
+    requireValue(speed > 0, field + ".speed", "Platform speed must be positive.");
+    const plateId = raw.plateId === undefined ? undefined : identifier(raw.plateId, field + ".plateId");
+    requireValue(plateId === undefined || plates.some(plate => plate.id === plateId), field + ".plateId", "Control plate does not exist.");
+    const start = deck.rect;
+    const finish = { left: start.left + end.x, right: start.right + end.x, top: start.top + end.y, bottom: start.bottom + end.y };
+    const envelope = { left: Math.min(start.left, finish.left), right: Math.max(start.right, finish.right),
+      top: Math.min(start.top, finish.top), bottom: Math.max(start.bottom, finish.bottom) };
+    const minDock = end.x ? (end.x > 0 ? start : finish) : (end.y > 0 ? start : finish);
+    const maxDock = minDock === start ? finish : start;
+    const gap = 32;
+    const spansPit = end.x
+      ? minDock.left <= pit.rect.left + gap && maxDock.right >= pit.rect.right - gap &&
+        envelope.top >= pit.rect.top && envelope.bottom <= pit.rect.bottom
+      : minDock.top <= pit.rect.top + gap && maxDock.bottom >= pit.rect.bottom - gap &&
+        envelope.left >= pit.rect.left && envelope.right <= pit.rect.right;
+    const carry = { left: envelope.left - movement.halfWidth, right: envelope.right + movement.halfWidth,
+      top: envelope.top - movement.halfHeight, bottom: envelope.bottom + movement.halfHeight };
+    requireValue(spansPit && contains(bounds, carry) && start.right - start.left >= 2 * movement.halfWidth &&
+      start.bottom - start.top >= 2 * movement.halfHeight && ![...obstructions, ...floorAnchors, ...pits.filter(o => o !== pit)]
+        .some(o => overlapsInterior(o.rect, carry)) && !platformEnvelopes.some(other => overlapsInterior(other, carry)),
+      field + ".rect", "Platform must span opposite shores with a clear carry lane and room for the avatar.");
+    platformEnvelopes.push(carry);
+    return Object.freeze({ ...deck, pitId, end, speed, plateId });
+  }));
+  for (const [index, plate] of plates.entries()) {
+    requireValue(plate.doorId !== undefined || platforms.some(platform => platform.plateId === plate.id),
+      `plates.${index}`, "Plate must control a door or platform.");
+  }
+  const portals = Object.freeze((room.portals === undefined ? [] : array(room.portals, "portals")).map((value, index): ObjectPortal => {
+    const field = `portals.${index}`;
+    const raw = record(value, field);
+    const portal = region(value, field);
+    const accepts = identifier(raw.accepts, field + ".accepts");
+    const output = point(raw.output, field + ".output");
+    requireValue(cells.some(cell => cell.type === accepts), field + ".accepts", "Portal type must match a room cell.");
+    requireValue(![...obstructions, ...pits, ...floorAnchors].some(o => overlapsInterior(o.rect, portal.rect)) &&
+      !overlapsInterior(entryBox, portal.rect), field + ".rect", "Portal input must occupy clear fixed floor.");
+    return Object.freeze({ ...portal, accepts, output });
+  }));
+  for (const [index, portal] of portals.entries()) {
+    const r = portal.rect;
     const reach = { left: r.left - 2 * movement.halfWidth, top: r.top - 2 * movement.halfHeight,
       right: r.right + 2 * movement.halfWidth, bottom: r.bottom + 2 * movement.halfHeight };
-    requireValue(![...walls, ...doors, ...passages, ...bridges, ...shutters, ...relays, exit].some(o => overlapsInterior(o.rect, r)) &&
-      !overlapsInterior(entryBox, r) && ![machine, ...sockets].some(o => overlapsInterior(o.rect, reach)),
-      field + ".rect", "Object booth must have clear floor and separate interaction reach from machines and sockets.");
-    objectBooth = Object.freeze({ ...booth, accepts, output, rewindTicks });
+    requireValue(![machine, ...sockets, ...portals.slice(0, index)].some(o => overlapsInterior(o.rect, reach)) &&
+      !cells.some(cell => overlapsInterior(cellRect(cell.initialPosition), reach)),
+      `portals.${index}.rect`, "Portal input interaction reach must be separate from other item controls.");
   }
   for (let index = 0; index < sockets.length; index++) {
     const socket = sockets[index]!;
@@ -321,7 +375,7 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
     id: roomId,
     title: identifier(room.title, "title"),
     hint: identifier(room.hint, "hint"),
-    bounds, walls, entry, machine, exit, plates, doors, passages, relays, bridges, shutters, cells, sockets, movement, entryDoor, exitDoor, paintPatches, objectBooth,
+    bounds, walls, entry, machine, exit, plates, doors, passages, relays, bridges, shutters, cells, sockets, movement, entryDoor, exitDoor, paintPatches, pits, platforms, portals,
   });
   const initialCells: Record<ObjectId, CellLocation> = Object.create(null);
   for (const [index, cell] of cells.entries()) {
@@ -329,8 +383,13 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
       `cells.${index}.initialPosition`, `Cell "${cell.id}" has an obstructed starting position.`);
     initialCells[cell.id] = { kind: "ground", position: cell.initialPosition };
   }
-  if (objectBooth) requireValue(canPlaceCell(parsed, initialCells, objectBooth.output),
-    "objectBooth.output", "Expected clear tray floor separate from initial cells.");
+  for (const [index, portal] of portals.entries()) {
+    const output = cellRect(portal.output);
+    requireValue(canPlaceCell(parsed, initialCells, portal.output) &&
+      ![...floorAnchors, ...portals].some(item => overlapsInterior(item.rect, output)) &&
+      !overlapsInterior(entryBox, output) && !platformEnvelopes.some(rect => overlapsInterior(rect, output)),
+      `portals.${index}.output`, "Portal output requires clear floor separate from initial items and room controls.");
+  }
   const scaled = scaleRoom(parsed, POSITION_SCALE);
   const safeGeometry = (value: unknown): boolean => {
     if (typeof value === "number") return Number.isSafeInteger(value);

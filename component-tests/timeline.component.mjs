@@ -275,13 +275,12 @@ test('I08 diagnoses a missing interior negative snapshot without replacing the b
   assert.equal(s.readView().diagnostic.code, 'history-invalid');
   assert.equal(s.readView().diagnostic.tick, -322);
   assert.match(s.readView().diagnostic.message, /interior gap/);
-  assert.equal(s.attempt.tick, 338, 'activation boundary is committed before rewind validation');
+  assert.equal(s.attempt.tick, 337, 'an invalid rewind leaves the last committed boundary intact');
   assert.equal(s.attempt.liveId, liveId);
   assert.equal(s.attempt.tracks.length, trackCount);
-  assert.equal(s.attempt.builder.motions.length, builderLength + 1);
-  assert.equal(h.latest, 338);
-  assert.equal(h.generation, generationBeforeActivation + 1);
-  assert.equal(h.generation, 999);
+  assert.equal(s.attempt.builder.motions.length, builderLength);
+  assert.equal(h.latest, 337);
+  assert.equal(h.generation, generationBeforeActivation);
   assert.equal(h.snapshots.has(-322), false);
   for (const [tick, snapshot] of entriesBefore) {
     if (tick === -322) continue;

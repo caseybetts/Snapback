@@ -1,5 +1,6 @@
 import { resolvePaint } from "./paint.js";
 import { avatarFootprint, machineReach, overlapsInterior } from "./geometry.js";
+import { advancePlatformStates, initialPlatformStates } from "./platforms.js";
 import type { AvatarPose, DoorState, ObjectId, RoomDefinition, RoomSnapshot, TerminalEvent } from "./types.js";
 
 export type DoorResolution = Pick<RoomSnapshot, "doors" | "heldPlateIds">;
@@ -18,7 +19,8 @@ export function emptySnapshot(room: RoomDefinition, tick: number): RoomSnapshot 
   const cells = Object.create(null) as Record<ObjectId, import("./types.js").CellLocation>;
   for (const cell of room.cells) cells[cell.id] = Object.freeze({ kind: "ground", position: Object.freeze({ ...cell.initialPosition }) });
   return Object.freeze({ tick, heldPlateIds: Object.freeze([]), doors: Object.freeze(doors), latchedRelayIds: Object.freeze([]),
-    bridges: Object.freeze(bridges), shutters: Object.freeze(shutters), cells: Object.freeze(cells) });
+    bridges: Object.freeze(bridges), shutters: Object.freeze(shutters), cells: Object.freeze(cells),
+    ...(room.platforms?.length ? { platforms: initialPlatformStates(room), rideContacts: Object.freeze({}) } : {}) });
 }
 
 export function heldPlates(room: RoomDefinition, avatars: readonly AvatarPose[]): ReadonlySet<ObjectId> {
@@ -100,7 +102,13 @@ export function resolvePuzzleBoundary(room: RoomDefinition, prior: RoomSnapshot,
     const deferred = !commanded && wasOpen && occupied;
     shutters[shutter.id] = Object.freeze({ open: commanded || deferred, deferred });
   }
-  return Object.freeze({ ...resolvePaint(room, prior, avatars), ...(prior.objectArrivalApplied ? { objectArrivalApplied: true as const } : {}),
+  const platformWorld = room.platforms?.length ? {
+    platforms: tick > prior.tick && prior.tick >= 0 ? advancePlatformStates(room, prior)
+      : prior.platforms ?? initialPlatformStates(room),
+    rideContacts: prior.rideContacts ?? Object.freeze({}),
+  } : {};
+  return Object.freeze({ ...resolvePaint(room, prior, avatars), ...(prior.cellVersions ? { cellVersions: prior.cellVersions } : {}),
     tick, heldPlateIds: doorResult.heldPlateIds, doors: doorResult.doors,
-    latchedRelayIds: Object.freeze([...latched].sort()), bridges: Object.freeze(bridges), shutters: Object.freeze(shutters), cells: prior.cells });
+    latchedRelayIds: Object.freeze([...latched].sort()), bridges: Object.freeze(bridges), shutters: Object.freeze(shutters), cells: prior.cells,
+    ...platformWorld });
 }

@@ -41,8 +41,8 @@ test("I19 joystick and action pointers work together, cancel cleanly and release
     h.browser.pointer("touch-interact","pointerdown",2);
     h.browser.frame(17);
     assert.equal(h.session.readView().avatars[0].position.x,86*1024);
-    h.browser.pointer("joystick","pointercancel",1);
-    h.browser.pointer("touch-interact","pointerup",2);
+    h.browser.pointerDocument("pointercancel",1);
+    h.browser.pointerDocument("pointerup",2);
     h.browser.frame(17);
     const stopped=h.session.readView().avatars[0].position;
     h.browser.frame(17);assert.deepEqual(h.session.readView().avatars[0].position,stopped);

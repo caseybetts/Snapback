@@ -15,7 +15,7 @@ const stationary = (id, role, x, y) => ({
   id, role, path: { from: { x, y }, to: { x, y }, stopFraction: { n: 0n, d: 1n } },
 });
 const snapshot = (tick = 0, doorOpen = false, deferred = false) => ({
-  tick, heldPlateIds: [], doors: { "door-upper": { open: doorOpen, deferred } },
+  tick, heldPlateIds: [], doors: { "door-upper": { open: doorOpen, deferred } }, cells: {},
 });
 const replayNone = { motions: [], births: [], terminals: [] };
 
