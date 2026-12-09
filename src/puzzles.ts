@@ -3,7 +3,7 @@ import { avatarFootprint, machineReach, overlapsInterior } from "./geometry.js";
 import { advancePlatformStates, initialPlatformStates } from "./platforms.js";
 import type { AvatarPose, DoorState, ObjectId, RoomDefinition, RoomSnapshot, TerminalEvent } from "./types.js";
 
-export type DoorResolution = Pick<RoomSnapshot, "doors" | "heldPlateIds">;
+export type DoorResolution = Pick<RoomSnapshot, "doors" | "heldPlateIds" | "activatedDoorTriggerIds">;
 
 export function shutterPhase(tick: number, shutter: { periodTicks: number; phaseOffsetTicks: number }): number {
   const period = BigInt(shutter.periodTicks);
@@ -19,6 +19,7 @@ export function emptySnapshot(room: RoomDefinition, tick: number): RoomSnapshot 
   const cells = Object.create(null) as Record<ObjectId, import("./types.js").CellLocation>;
   for (const cell of room.cells) cells[cell.id] = Object.freeze({ kind: "ground", position: Object.freeze({ ...cell.initialPosition }) });
   return Object.freeze({ tick, heldPlateIds: Object.freeze([]), doors: Object.freeze(doors), latchedRelayIds: Object.freeze([]),
+    ...(room.doorTriggers?.length ? { activatedDoorTriggerIds: Object.freeze([]) } : {}),
     bridges: Object.freeze(bridges), shutters: Object.freeze(shutters), cells: Object.freeze(cells),
     ...(room.platforms?.length ? { platforms: initialPlatformStates(room), rideContacts: Object.freeze({}) } : {}) });
 }
@@ -58,6 +59,11 @@ export function reconcileDoors(
 ): DoorResolution {
   const doors: Record<ObjectId, DoorState> = Object.create(null);
   const footprints = avatars.map(avatar => avatarFootprint(avatar, room));
+  const activated = new Set<ObjectId>([
+    ...(prior.activatedDoorTriggerIds ?? []),
+    ...(room.doorTriggers ?? []).filter(trigger => footprints.some(footprint => overlapsInterior(footprint, trigger.rect)))
+      .map(trigger => trigger.id),
+  ]);
   const installedSockets = new Set<ObjectId>();
   for (const cell of Object.values(prior.cells ?? {})) {
     if (cell.kind === "installed") installedSockets.add(cell.socketId);
@@ -74,12 +80,15 @@ export function reconcileDoors(
       continue;
     }
     const plateHeld = room.plates.some(plate => plate.doorId === door.id && held.has(plate.id));
+    const trigger = room.doorTriggers?.find(item => item.doorId === door.id);
+    const commandedOpen = trigger ? !activated.has(trigger.id) || plateHeld : plateHeld;
     const wasOpen = prior.doors[door.id]?.open ?? door.initialOpen;
     const occupied = footprints.some(footprint => overlapsInterior(footprint, door.rect));
-    const deferred = !plateHeld && wasOpen && occupied;
-    doors[door.id] = Object.freeze({ open: plateHeld || deferred, deferred });
+    const deferred = !commandedOpen && wasOpen && occupied;
+    doors[door.id] = Object.freeze({ open: commandedOpen || deferred, deferred });
   }
-  return { doors: Object.freeze(doors), heldPlateIds: Object.freeze([...held].sort()) };
+  return { doors: Object.freeze(doors), heldPlateIds: Object.freeze([...held].sort()),
+    ...(room.doorTriggers?.length ? { activatedDoorTriggerIds: Object.freeze([...activated].sort()) } : {}) };
 }
 
 export function resolvePuzzleBoundary(room: RoomDefinition, prior: RoomSnapshot, avatars: readonly AvatarPose[], tick: number): RoomSnapshot {
@@ -109,6 +118,7 @@ export function resolvePuzzleBoundary(room: RoomDefinition, prior: RoomSnapshot,
   } : {};
   return Object.freeze({ ...resolvePaint(room, prior, avatars), ...(prior.cellVersions ? { cellVersions: prior.cellVersions } : {}),
     tick, heldPlateIds: doorResult.heldPlateIds, doors: doorResult.doors,
+    ...(doorResult.activatedDoorTriggerIds ? { activatedDoorTriggerIds: doorResult.activatedDoorTriggerIds } : {}),
     latchedRelayIds: Object.freeze([...latched].sort()), bridges: Object.freeze(bridges), shutters: Object.freeze(shutters), cells: prior.cells,
     ...platformWorld });
 }

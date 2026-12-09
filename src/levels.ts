@@ -1,7 +1,7 @@
 import { scaleRoom } from "./coordinates.js";
 import { POSITION_SCALE, type CardinalDirection } from "./types.js";
 import {
-  TICK_RATE, type CellDefinition, type CellLocation, type Diagnostic, type MovementConfig, type ObjectPortal, type ObjectId, type PlatformDefinition, type Rect, type Region, type SocketDefinition,
+  TICK_RATE, type CellDefinition, type CellLocation, type Diagnostic, type DoorTrigger, type MovementConfig, type ObjectPortal, type ObjectId, type PlatformDefinition, type Rect, type Region, type SocketDefinition,
   type Result, type RoomDefinition, type Solid, type ValidatedLevelPack, type Vec2,
 } from "./types.js";
 import { contains, overlapsInterior } from "./geometry.js";
@@ -24,6 +24,7 @@ export interface RoomAsset {
   exit: Region;
   plates: readonly (Region & { doorId?: string })[];
   doors: readonly (Region & { initialOpen: boolean })[];
+  doorTriggers?: readonly DoorTrigger[];
   passages?: readonly (Region & { allowedDirection: CardinalDirection; emptyHands?: boolean })[];
   relays?: readonly (Region & { doorId: string })[];
   bridges?: readonly Region[];
@@ -174,6 +175,28 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
     return Object.freeze({ ...region(door, field), initialOpen: open });
   }));
   const doorById = new Map(doors.map(door => [door.id, door]));
+  const doorTriggers = Object.freeze((room.doorTriggers === undefined ? [] : array(room.doorTriggers, "doorTriggers"))
+    .map((value, index): DoorTrigger => {
+      const field = `doorTriggers.${index}`;
+      const raw = record(value, field);
+      const trigger = region(value, field);
+      const doorId = identifier(raw.doorId, field + ".doorId");
+      const target = doorById.get(doorId);
+      requireValue(target, field + ".doorId", "Trigger must link to an existing door.");
+      requireValue(target.initialOpen, field + ".doorId", "Triggered door must start open.");
+      requireValue(trigger.rect.right - trigger.rect.left > movement.speed &&
+        trigger.rect.bottom - trigger.rect.top > movement.speed, field + ".rect",
+      "Trigger must be larger than one movement step on both axes.");
+      requireValue(!interior.some(wall => overlapsInterior(wall.rect, trigger.rect)),
+        field + ".rect", "Trigger must be clear of walls.");
+      const showConnector = raw.showConnector;
+      requireValue(showConnector === undefined || typeof showConnector === "boolean",
+        field + ".showConnector", "Expected a boolean.");
+      return Object.freeze({ ...trigger, doorId, ...(showConnector === undefined ? {} : { showConnector }) });
+    }));
+  requireValue(new Set(doorTriggers.map(trigger => trigger.doorId)).size === doorTriggers.length,
+    "doorTriggers", "Each door may have at most one trigger.");
+  const triggeredDoorIds = new Set(doorTriggers.map(trigger => trigger.doorId));
   const plates = Object.freeze(array(room.plates, "plates").map((plate, index) => {
     const field = "plates." + index;
     const rawDoorId = record(plate, field).doorId;
@@ -181,7 +204,7 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
     const doorId = identifier(rawDoorId, field + ".doorId");
     const door = doorById.get(doorId);
     requireValue(door, field + ".doorId", "Plate must link to an existing door.");
-    requireValue(!door.initialOpen, field + ".doorId", "A plate-operated door must start closed in the empty room.");
+    requireValue(!door.initialOpen || triggeredDoorIds.has(doorId), field + ".doorId", "A plate-operated door must start closed unless it has a trigger.");
     return Object.freeze({ ...region(plate, field), doorId });
   }));
 
@@ -199,12 +222,18 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
     const field = "relays." + index;
     const doorId = identifier(record(value, field).doorId, field + ".doorId");
     const door = doorById.get(doorId);
+    requireValue(!triggeredDoorIds.has(doorId), field + ".doorId", "Triggered door cannot also be controlled by a relay.");
     requireValue(door && !door.initialOpen && !plates.some(plate => plate.doorId === doorId),
       field + ".doorId", "Relay must link to a dedicated, initially closed door.");
     return Object.freeze({ ...region(value, field), doorId });
   }));
   requireValue(new Set(relays.map(relay => relay.doorId)).size === relays.length,
     "relays", "Each relay requires a dedicated door.");
+  for (const [index, trigger] of doorTriggers.entries()) {
+    const field = `doorTriggers.${index}.doorId`;
+    requireValue(plates.some(plate => plate.doorId === trigger.doorId), field, "Triggered door requires at least one linked plate.");
+    requireValue(!relays.some(relay => relay.doorId === trigger.doorId), field, "Triggered door cannot also be controlled by a relay.");
+  }
   const bridges = Object.freeze((room.bridges === undefined ? [] : array(room.bridges, "bridges"))
     .map((value, index) => Object.freeze(region(value, "bridges." + index))));
   const shutters = Object.freeze((room.shutters === undefined ? [] : array(room.shutters, "shutters")).map((value, index) => {
@@ -237,6 +266,7 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
     const doorId = identifier(rawSocket.doorId, field + ".doorId");
     const door = doors.find(item => item.id === doorId);
     requireValue(door && !door.initialOpen && !plates.some(item => item.doorId === doorId) && !relays.some(item => item.doorId === doorId) && !socketDoorIds.has(doorId), field + ".doorId", "Socket requires its own initially closed door.");
+    requireValue(!triggeredDoorIds.has(doorId), field + ".doorId", "Triggered door cannot also be controlled by a socket.");
     socketDoorIds.add(doorId);
     requireValue(cells.some(cell => cell.type === accepts), field + ".accepts", "Socket type must match a room cell.");
     return Object.freeze({ ...socket, accepts, doorId });
@@ -250,6 +280,10 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
   const machine = Object.freeze({ ...region(room.machine, "machine"), rewindTicks });
   const exit = Object.freeze(region(room.exit, "exit"));
   requireValue(!overlapsInterior(machine.rect, exit.rect), "exit", "The machine and exit regions overlap.");
+  for (const [index, trigger] of doorTriggers.entries()) {
+    requireValue(!overlapsInterior(machine.rect, trigger.rect) && !overlapsInterior(exit.rect, trigger.rect),
+      `doorTriggers.${index}.rect`, "Trigger must be clear of machine and exit.");
+  }
   const parseDoorway = (value: unknown, field: string) => {
     const rawDoor = record(value, field);
     const doorway = region(value, field);
@@ -375,7 +409,7 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
     id: roomId,
     title: identifier(room.title, "title"),
     hint: identifier(room.hint, "hint"),
-    bounds, walls, entry, machine, exit, plates, doors, passages, relays, bridges, shutters, cells, sockets, movement, entryDoor, exitDoor, paintPatches, pits, platforms, portals,
+    bounds, walls, entry, machine, exit, plates, doors, doorTriggers, passages, relays, bridges, shutters, cells, sockets, movement, entryDoor, exitDoor, paintPatches, pits, platforms, portals,
   });
   const initialCells: Record<ObjectId, CellLocation> = Object.create(null);
   for (const [index, cell] of cells.entries()) {

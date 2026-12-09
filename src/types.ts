@@ -119,6 +119,7 @@ export interface RoomDefinition {
   readonly exit: Region;
   readonly plates: readonly (Region & { readonly doorId?: ObjectId })[];
   readonly doors: readonly (Region & { readonly initialOpen: boolean })[];
+  readonly doorTriggers?: readonly DoorTrigger[];
   readonly passages: readonly (Region & { readonly allowedDirection: CardinalDirection; readonly emptyHands?: boolean })[];
   readonly relays: readonly (Region & { readonly doorId: ObjectId })[];
   readonly bridges: readonly Region[];
@@ -126,6 +127,11 @@ export interface RoomDefinition {
   readonly cells: readonly CellDefinition[];
   readonly sockets: readonly SocketDefinition[];
   readonly movement: MovementConfig;
+}
+
+export interface DoorTrigger extends Region {
+  readonly doorId: ObjectId;
+  readonly showConnector?: boolean;
 }
 
 export interface ValidatedLevelPack {
@@ -150,6 +156,7 @@ export interface RoomSnapshot {
   readonly heldPlateIds: readonly ObjectId[];
   readonly doors: Readonly<Record<ObjectId, DoorState>>;
   readonly latchedRelayIds: readonly ObjectId[];
+  readonly activatedDoorTriggerIds?: readonly ObjectId[];
   readonly bridges: Readonly<Record<ObjectId, BridgeState>>;
   readonly shutters: Readonly<Record<ObjectId, ShutterState>>;
   readonly cells: Readonly<Record<ObjectId, CellLocation>>;

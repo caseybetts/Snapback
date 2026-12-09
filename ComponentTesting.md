@@ -1,5 +1,21 @@
 # Snapback component testing report
 
+## Reciprocal door component run (R61–R62)
+
+**Run date** December 9, 2026
+
+**Result** 66 passed, 0 failed, 0 skipped. The full unit suite passed before this component run (189 passed, 0 failed).
+
+The first aggregate exposed a real history-copy defect: saved rewind snapshots dropped `activatedDoorTriggerIds`. `copySnapshot` now preserves the immutable trigger-ID list. The regression cases verify that the branch history retains the latch as well as the effective door state. The initial aggregate also found six stale component fixtures after campaign updates; their module count, Power Up room pack, and route/ownership assumptions were corrected, then the entire aggregate passed. A terminal-retirement fixture initially supplied a moving-path timing marker for a stationary replay; correcting it to a stationary interval made the intended component scenario valid.
+
+| Check | Result |
+|---|---|
+| I33 / S36 | Rewind snapshots before, at, and after threshold activation produce the expected latch and door state. A negative-time landing starts from empty prehistory. A live landing whose footprint reaches an adjacent, non-overlapping threshold latches it. `simulateStep` attributes a blocked replay to the closed target door; boundary sampling includes a newly born replay and excludes a replay retired at that boundary. |
+| I34 / S36 | A rejected landing leaves history, tracks, the live recorder, and rewind pulse unchanged. Restart and room selection seed fresh latch state. |
+| Regression coverage | All previously established component scenarios passed, including campaign routes, browser packaging, mobile input, paint, clock, object transfer, and progression. |
+
+Reproduce after the unit build with `node --test --test-isolation=none --test-reporter=tap component-tests/*.component.mjs`. New reciprocal-door coverage is in [reciprocal-door.component.mjs](component-tests/reciprocal-door.component.mjs) and [reciprocal-lifecycle.component.mjs](component-tests/reciprocal-lifecycle.component.mjs).
+
 ## Post Fourth Playtest component run (R50–R56)
 
 **Run date** December 8, 2026

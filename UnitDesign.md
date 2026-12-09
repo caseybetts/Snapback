@@ -1,6 +1,6 @@
 # Snapback unit design
 
-This design specifies the browser implementation units and their planned checks. Unit IDs inherit the component number. The Post Fourth Playtest section defines the R50–R56 target and takes precedence where it revises earlier contracts. [Requirements](Requirements.md) · [System design](SystemDesign.md) · [Component design](ComponentDesign.md)
+This design specifies the browser implementation units and their planned checks. Unit IDs inherit the component number. The Reciprocal door teamwork section defines the R61–R62 design target. R57–R60 remain a separate backlog. The Post Fourth Playtest section defines R50–R56. [Requirements](Requirements.md) · [System design](SystemDesign.md) · [Component design](ComponentDesign.md)
 
 ## Build and simulation conventions
 
@@ -651,3 +651,43 @@ Plan checks for incorrect type, no item, input reach, exact instance identity, o
 ### Implementation and verification handoff
 
 When coding is authorized, implement authoring and shared content contracts before reauthoring rooms. Add platform support and item or portal event rules with their snapshot and replay wiring before tuning intended routes. Integrate the clock and mobile fixes with the runtime. Record any unresolved physical reproduction during verification. When testing is separately authorized, run unit, component, and system checks in that order and record the results in their respective reports.
+
+## Reciprocal door teamwork implementation units (R61–R62)
+
+Status is automated verification passed, with results recorded in UnitTesting.md. Derived from [Component design section 13](ComponentDesign.md#13-reciprocal-door-component-contracts-r61r62).
+
+### U03 content types, loader and scaling (R61, I33, S36)
+
+In types.ts and levels.ts add a DoorTrigger definition with id, rect and doorId, an optional RoomAsset.doorTriggers input and normalized readonly RoomDefinition.doorTriggers. Preserve authoring helpers for existing doors. In coordinates.ts scale each trigger rectangle through the same region helper used for plates.
+
+Validate unique IDs in the room namespace, known door targets, one trigger per target, initialOpen true, at least one linked plate and no socket or relay for that target. Enforce the component rectangle rules, including step-size sampling. Permit trigger overlap with the linked control plate and passable doorway. Report room ID and the specific doorTriggers field.
+
+Planned checks cover omission, valid minimal trigger, bad IDs and target, incompatible controllers, false initialOpen, missing plate, duplicate target, zero/nonfinite/out-of-bounds geometry, blocked regions, small dimensions, permitted doorway/plate overlap, and exactly-once scaling.
+
+### U09 puzzle resolution and U07 boundary ordering (R61, I33, S36)
+
+Add optional readonly activatedDoorTriggerIds to RoomSnapshot. emptySnapshot supplies an empty collection for authored trigger rooms. Treat an absent set as empty on read. In puzzles.ts use a pure trigger occupancy calculation in resolvePuzzleBoundary and in the landing occupancy reconciliation path. Union prior activation with full-footprint interior overlaps from the resulting roster and emit deterministic sorted IDs.
+
+In reconcileDoors, for a triggered target compute commandedOpen as trigger not activated OR any linked plate held. Apply the existing effective open/deferred calculation to that command. Evaluate the trigger set and plate occupancy together to avoid a one-boundary close when both are contacted. Tangency without interior footprint overlap does not activate a trigger. Repeated occupancy is idempotent and leaving it preserves activation.
+
+In simulation.ts keep movement and conflicts based on start-boundary solids. Reconcile resulting control occupancy only after the existing item, birth and retirement stages. ValidateLanding uses restored solids for placement before occupancy reconciliation, preserving the existing landing contract. Trigger activation and all resulting door changes remain staged until session commit.
+
+Planned checks cover initial open, live and replay activation, footprint edge/tangency, repeated/continuous occupancy, plate before/during/after triggering, multiple plates with OR behavior, blocked live versus blocked replay, effective closure after the last occupant clears, simultaneous avatars and doorway occupancy. Include a replay birth on a trigger, a retiring replay whose final pose touches a trigger, and negative-time occupancy. A retired avatar is excluded from that boundary's control roster, matching existing plates.
+
+### U04–U06 history and replay lifecycle (R61, I34, S36)
+
+Preserve activatedDoorTriggerIds through immutable history snapshots, branch staging, rewind sealing and destination restoration. Recompute destination control occupancy with the incoming live avatar and scheduled replay roster. The incoming avatar may set the latch by overlapping a trigger on landing. Preserve restored activation even if nobody remains on the trigger. A prehistory fallback begins unactivated before destination occupancy is reconciled.
+
+Planned checks rewind before activation, at activation and after activation, then choose a branch that avoids the trigger or activates it at another time. Check negative ticks, a landing that activates the trigger while the target door is occupied, missing optional snapshot state, and an invalid landing with no committed latch/history/rewind-signal change. Restart and room selection must clear trigger state. Sealed paths and terminal timing remain exact.
+
+### U10 presentation and U03 room modules (R61–R62, I35, S37)
+
+In presentation.ts draw the authored trigger rectangle, target connection, latched state and middle door's effective state. Reuse scene geometry and current door/failure state. Keep the control marker distinct from an interactable plate. Readable hints in After You identify the help-back step. Hold That Thought points attention toward the replay clearing the middle doorway.
+
+Create rooms/afterYou.ts with afterYou.md, then rooms/holdThatThought.ts with holdThatThought.md and register them adjacently in that order. Each brief records the discovery, essential sightlines and playtest question. Tune the fixed rewind and recording pauses to allow the live avatar to return from the machine, pass A, hold B and pass C.
+
+Plan route fixtures proving the solo first trip never activates B's trigger, B is triggered before the replay would enter it after rewind, omission of help breaks the replay, and the intended reciprocal route completes. Check diagonal shortcuts, machine returns, self-collisions, repeated rewinds and ordinary exit semantics. For Hold That Thought include immediate run-through failure, successful waiting, and safety after the replay has entered B. Test authoring validation, HUD and static module paths through the ordinary entry points.
+
+### Handoff
+
+Implementation covers R61–R62 and the selected two rooms. The numbered Post Fifth Playtest backlog R57–R60 requires separate design work. When implementation is authorized, implement the trigger state contract before tuning room geometry and record any necessary design adjustment. When verification is authorized separately, run unit, component and system checks in order and record results in UnitTesting.md, ComponentTesting.md and SystemTesting.md. Human playtests then assess cooperation and faster repetition.

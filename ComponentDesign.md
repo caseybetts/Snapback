@@ -1,6 +1,6 @@
 # Snapback component design
 
-This design assigns ownership, interfaces, and integration checks for R01–R56 and system scenarios S01–S35. Section 12 defines the Post Fourth Playtest target and takes precedence for the contracts it changes. [Requirements](Requirements.md) · [System design](SystemDesign.md)
+This design assigns ownership, interfaces, and integration checks for the requirements and system scenarios. Section 13 defines the R61–R62 design target and S36–S37. R57–R60 remain a separate backlog. Section 12 defines the Post Fourth Playtest contracts. [Requirements](Requirements.md) · [System design](SystemDesign.md)
 
 R36–R41 are implemented. Automated component results are recorded in ComponentTesting.md. Section 10 extends movement to eight directions while carrying forward timeline failure on direct avatar collisions, control during pre-entry time, and door transitions at tick boundaries.
 
@@ -357,3 +357,39 @@ Replace the R48 attempt ledger, transit state, scheduled arrival and send receip
 | I30 | S33 | Exercise moving deck, shore tolerance, incorrect step-off, phase restore and historical plate control in the same session. Verify deterministic conflict and display attribution, clean restart and an unchanged result for ordinary rooms. |
 | I31 | S34 | Rewind with an item, then rewind before, at and after a prior item birth. Verify cloned lineage, exact terminal retirement, simultaneous events, failure atomicity, empty-handed behavior and clean restart. |
 | I32 | S35 | Transfer the same version through the pair, then restore before and after transfer. Confirm replay order, blocked output behavior, reuse, and elimination of the legacy pending-retrieval rules in the redesigned room. |
+
+## 13. Reciprocal door component contracts (R61–R62)
+
+Status is automated verification passed, with human playtesting pending. Results are recorded in ComponentTesting.md. Derived from [System design section 13](SystemDesign.md#13-reciprocal-door-teamwork-design-r61r62).
+
+### 13.1 Content contract and validation — C03 (R61–R62)
+
+Add optional room-authored door triggers, each with a stable unique ID, rectangle and target door ID. A target door starts open and has at least one ordinary plate linked to it. Its control rule is initial-open until triggered, then held-open by its plates. Reject missing targets, duplicate IDs or multiple triggers for one target. Reject a target also controlled by a socket or permanent relay, which have different ownership rules.
+
+Validate finite positive rectangles within room bounds, clear of walls, machine and exit, and with width and height greater than one movement step. A trigger may overlap a plate or a door aperture to support Hold That Thought. Apply existing coordinate scaling once. Omitted triggers normalize to an empty collection, allowing existing rooms and synthetic fixtures to load through the same entry point.
+
+Author After You and Hold That Thought as separate source files and briefs. Register adjacent stable IDs in that order after the existing introductory plate lesson. Choose their exact campaign position during room authoring according to prerequisite difficulty. Room route checks must include the original solo trip and the post-rewind reciprocal exchange.
+
+### 13.2 Puzzle state and simulation — C07, C08, C09 (R61)
+
+Include a sorted set of activated trigger IDs in immutable RoomSnapshot state for rooms using the feature. C09 seeds it empty, unions current boundary trigger occupancy from all avatars, evaluates plate occupancy, and computes each triggered door's command from that set. A missing optional snapshot set normalizes to empty for older fixtures. Preserve existing controller precedence by rejecting ambiguous author data.
+
+C08 supplies ordinary avatar footprint overlap. Boundary control sampling uses resulting poses after replay retirement and births, consistent with plates. C07 uses committed effective doors for movement, then C09 produces candidate latch, open and deferred values together. Trigger effects influence the following interval. Occupied doors retain the existing deferred closure rule. Return a new snapshot and preserve all prior values on failed movement or interactions.
+
+### 13.3 History, replay and session — C04, C05, C06 (R61)
+
+C05 stores activated trigger IDs with each committed puzzle snapshot. C04 stages restoration, validates landing against restored solids, then reconciles triggers, plates and doors with the destination roster. Restore exact destination state when present and seed empty state for prehistory fallback. C06 supplies recorded poses, births and terminal events through the current interface. Occupancy recomputes trigger effects against each branch. The trigger is a world effect and needs no new recorded action type.
+
+Keep restored snapshot and branch history unpublished until the existing rewind transaction succeeds. A door obstruction uses the existing door ID and replay failure attribution. Restart and room selection create fresh trigger state.
+
+### 13.4 Visual feedback and content delivery — C10, C11 (R61–R62)
+
+C10 draws a distinct threshold marker and its link to the controlled door. Show whether the trigger has latched and whether the door is being held or waiting to close around an avatar. Derive every indication from the committed snapshot or frozen failure view. Keep operator, helper plate and middle door visible together. C11 packages both room modules under ordinary static and repository-prefix paths.
+
+### 13.5 Planned component verification
+
+| Scenario | System scenarios | Components and interaction |
+|---|---|---|
+| I33 | S36 | C03/C07/C08/C09 validate and scale the trigger, derive a latched door from both avatar roles and simultaneous plate occupancy, defer occupied closure and attribute an obstructed replay to the door. Ordinary rooms retain their existing controls. |
+| I34 | S36 | C04/C05/C06/C09 restore before, at and after activation, including negative time and a live landing on the trigger. Exercise branch recomputation, replay births/retirement, rejected rewinds and clean resets. |
+| I35 | S37 | C03/C04/C07/C09/C10/C11 assemble, package and select both rooms. Prove the solo bootstrap, cooperative completion, failure without reciprocal help, threshold plate timing and visible trigger/door feedback. |

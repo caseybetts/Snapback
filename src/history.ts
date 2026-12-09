@@ -32,6 +32,7 @@ function copySnapshot(s: RoomSnapshot): RoomSnapshot {
     ...(s.cellVersions ? { cellVersions: s.cellVersions } : {}),
     ...(s.platforms ? { platforms: s.platforms } : {}),
     ...(s.rideContacts ? { rideContacts: s.rideContacts } : {}),
+    ...(s.activatedDoorTriggerIds ? { activatedDoorTriggerIds: Object.freeze([...s.activatedDoorTriggerIds]) } : {}),
     paint: s.paint ? Object.freeze(Object.fromEntries(Object.entries(s.paint).map(([id, value]) => [id, Object.freeze({ ...value })]))) : undefined, paintMarks: s.paintMarks, tick: s.tick, heldPlateIds: Object.freeze([...s.heldPlateIds]), doors: Object.freeze(doors),
     latchedRelayIds: Object.freeze([...(s.latchedRelayIds ?? [])]), bridges: Object.freeze(bridges), shutters: Object.freeze(shutters), cells: Object.freeze(cells) });
 }

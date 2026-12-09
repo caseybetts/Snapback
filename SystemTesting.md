@@ -1,5 +1,27 @@
 # Snapback system testing report
 
+## R61–R62 system verification (S36–S37)
+
+**Run date** December 9, 2026
+
+**Result** 19 passed, 0 failed, 0 skipped, after the build, 189 unit checks and 66 component checks passed. Chrome/158.0.8127.108 completed all 24 production rooms using trusted keyboard input beneath the /Snapback/ repository prefix. After You and Hold That Thought appeared adjacently as rooms 9 and 10.
+
+S36 uses the focused [reciprocal door system checks](system-tests/reciprocal-door.system.mjs) for production room order, replay failure when After You receives no return-plate help, and replay failure when Hold That Thought's live avatar leaves the plate before its partner clears the middle door. S37 uses the controlled-clock [production browser campaign](system-tests/postdemo-browser.system.mjs): both rooms are opened from the shipped Levels sequence and cleared with trusted keyboard input. The browser check also observes the initially open middle door, its visible trigger, trigger latch feedback, and the latched open state while the return plate is held.
+
+The browser observed the inactive trigger, initially open middle door, latched marker and plate-held open state in both new rooms. The focused failure routes activated the threshold and then omitted help or released the plate early. Both froze the replay at middle-door. Earlier component checks verified occupied closure deferral and rewind history, including the corrected trigger snapshot copy.
+
+The first sandbox run could not launch Chrome. The authorized browser run cleared all 24 routes, then exposed a stale final-room reload expectation. Updated that expectation to the last current room. Updated legacy checkpoint and touch fixtures to use the current Object Portal room, appended the author preview after all production rooms, and derived its level number from the campaign size. Corrected synthetic failure routes to finish entry, activate the threshold, and actually clear the plate with the full avatar footprint. The final complete system run passed all 19 checks in about 43 seconds.
+
+The browser regression checks also passed clock, portal, mobile touch emulation, cancellation, orientation, persistence, restart and disposable author-preview delivery. Physical mobile devices were unavailable. Human playtests remain pending for the teamwork discovery, readability and repetition speed.
+
+Reproduce after the build, unit and component suites, with the local server running:
+
+```sh
+node --test --test-isolation=none --test-reporter=spec "system-tests/*.system.mjs"
+```
+
+Browser launch may require permission to run outside the process sandbox.
+
 ## Post Fourth Playtest system run (R50–R56)
 
 **Run date** December 8, 2026

@@ -24,6 +24,7 @@ export function scaleRoom(room: RoomDefinition, scale: number): RoomDefinition {
     exitDoor: room.exitDoor ? region(room.exitDoor) : undefined,
     paintPatches: Object.freeze((room.paintPatches ?? []).map(region)),
     plates: Object.freeze(room.plates.map(region)), doors: Object.freeze(room.doors.map(region)),
+    doorTriggers: Object.freeze((room.doorTriggers ?? []).map(region)),
     passages: Object.freeze(room.passages.map(region)), relays: Object.freeze(room.relays.map(region)),
     bridges: Object.freeze(room.bridges.map(region)), shutters: Object.freeze(room.shutters.map(region)),
     cells: Object.freeze(room.cells.map(cell => Object.freeze({ ...cell, initialPosition: scalePoint(cell.initialPosition, scale) }))),

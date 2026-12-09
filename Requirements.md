@@ -68,5 +68,14 @@
 - **R56** The object time machine is not needed any longer. Instead it should be an object portal. The avatar can put the object in one portal and it will appear out another portal.
 
 ## Post Fifth Playtest
-- New Feature: a 'switch door'. This is a set of two or more doors with one open and one or more closed (or vice versa). A when a switch is pressed the doors will toggle their open/closed status.
-- Playtest finding: spacebar is not functional until the player clicks within the game map. This is an extra step that should not be needed. After a player selects a level the Levels button is still selected and the spacebar clicks it. There must be a smooth transistion between choosing a level and playing.
+- **R57** New Feature: a 'switch door'. This is a set of two or more doors with one open and one or more closed (or vice versa). A when a switch is pressed the doors will toggle their open/closed status.
+- **R58** Playtest finding: spacebar is not functional until the player clicks within the game map. This is an extra step that should not be needed. After a player selects a level the Levels button is still selected and the spacebar clicks it. There must be a smooth transistion between choosing a level and playing.
+- **R59** Paint footprints must fade after about 5 seconds.
+- **R60** New Feature: time traveling paint. This is a different kind of paint that will time travel back in time when it comes into contact with a certain kind of floor. The avatar will 'pick up' the paint with his shoes and leave footprints, just like the current paint, but if the avatar is walking on a new kind of floor surface the paint dissapers after a half second because it has travelled to the past. The new surface will have a number on it somewhere that tells how far back in time it will send the paint. Just like the other paint it will fade in about 5 seconds. The gameplay purpose of this paint is to visually help the player avoid running into his past self by knowing where the past self will be walking. (If there is a better idea to accomplish this player aid, please let me know)
+
+## Reciprocal door teamwork
+
+The human selected both concepts, with After You first, and requested the V-model design phase for the new door behavior. R57–R60 above retain their separate backlog status.
+
+- **R61** Add a middle door that starts open, closes when an avatar passes through the first door, and opens again while the return plate is held. On the solo recording, nobody goes through the first door, so the original avatar can finish its route to the machine. After the rewind, the future avatar going through the first door creates the problem they must solve for their partner. Preserve safe doorway occupancy and deterministic rewind and replay.
+- **R62** Build After You before Hold That Thought for playtesting. In both, the first avatar opens a door for the future avatar, then continues to open a second door for it. The future avatar must open the intervening door for the first avatar. Teach a visible, repeatable leapfrog exchange that the player can eventually perform quickly as a sub-puzzle in later rooms. After You introduces the exchange with generous timing. Hold That Thought teaches the player to wait until their partner clears the middle door before leaving the return plate.

@@ -402,6 +402,33 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
       if (bridge.occupied) { ctx.fillStyle = "#e0ffe9"; ctx.font = "bold 40px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.fillText("LOAD", cx, cy); }
     }
   }
+  // Draw trigger connections and markers before plates so a trigger that
+  // overlaps a return plate cannot obscure its surface or ACTIVE label.
+  for (const trigger of scene.room.doorTriggers ?? []) {
+    const door = scene.doors.find(candidate => candidate.id === trigger.doorId);
+    if (!door) continue;
+    const activated = (scene.snapshot.activatedDoorTriggerIds ?? []).includes(trigger.id);
+    const r = trigger.rect;
+    const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+    const color = activated ? "#baff70" : "#d7a7ff";
+    if (trigger.showConnector !== false) {
+      const dx = (door.rect.left + door.rect.right) / 2, dy = (door.rect.top + door.rect.bottom) / 2;
+      ctx.save();
+      ctx.strokeStyle = activated ? "rgba(186,255,112,.78)" : "rgba(215,167,255,.72)";
+      ctx.lineWidth = 12;
+      ctx.setLineDash([26, 20]);
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(dx, dy); ctx.stroke();
+      ctx.restore();
+    }
+    drawRect(ctx, r, activated ? "rgba(91,128,53,.72)" : "rgba(77,53,100,.78)", color);
+    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 14;
+    ctx.beginPath(); ctx.moveTo(cx - 44, cy); ctx.lineTo(cx + 44, cy); ctx.moveTo(cx, cy - 44); ctx.lineTo(cx, cy + 44); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, 29, 0, Math.PI * 2); ctx.fillStyle = color;
+    ctx.shadowColor = color; ctx.shadowBlur = activated ? 46 : 18; ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = "#f5eaff"; ctx.font = "bold 38px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(activated ? "LATCHED" : "TRIGGER", cx, r.top + 42, Math.max(1, r.right - r.left - 20));
+    ctx.restore();
+  }
   for (const plate of scene.room.plates) {
     const held = scene.snapshot.heldPlateIds.includes(plate.id);
     const mid = (plate.rect.top + plate.rect.bottom) / 2;
@@ -428,6 +455,19 @@ export function renderFrame(ctx: CanvasRenderingContext2D, hud: HTMLElement, sce
     drawRect(ctx, door.rect, door.deferred ? "rgba(243, 191, 97, .2)" : "rgba(66, 201, 182, .17)", door.deferred ? "#f3bf61" : "#42c9b6");
     ctx.save(); ctx.setLineDash([30, 24]); ctx.strokeStyle = door.deferred ? "#f3bf61" : "#42c9b6"; ctx.lineWidth = 9;
     ctx.strokeRect(door.rect.left + 18, door.rect.top + 18, door.rect.right - door.rect.left - 36, door.rect.bottom - door.rect.top - 36); ctx.restore();
+  }
+  for (const trigger of scene.room.doorTriggers ?? []) {
+    const door = scene.doors.find(candidate => candidate.id === trigger.doorId);
+    if (!door) continue;
+    const activated = (scene.snapshot.activatedDoorTriggerIds ?? []).includes(trigger.id);
+    const label = door.deferred ? "HELD OPEN" : door.open ? "OPEN" : "CLOSED";
+    const cx = (door.rect.left + door.rect.right) / 2, cy = door.rect.top - 28;
+    ctx.save();
+    ctx.fillStyle = door.deferred ? "#ffe0a3" : door.open ? "#d8fff5" : "#fff0f1";
+    ctx.font = "bold 34px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.shadowColor = "#101923"; ctx.shadowBlur = 10;
+    ctx.fillText(`${label} · ${activated ? "LATCHED" : "WAITING"}`, cx, cy, Math.max(180, door.rect.right - door.rect.left + 180));
+    ctx.restore();
   }
   for (const shutter of scene.shutters) {
     const r = shutter.rect;

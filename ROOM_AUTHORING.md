@@ -14,6 +14,12 @@ An object portal pairs its input `rect` with a marked floor `output` point. Set 
 
 Copy a small source such as `src/rooms/pulseChamber.ts`, give the room a new stable ID, then edit its geometry and hint. Object IDs need to be unique within the room. Add the imported room to the ordered list in `src/rooms.ts` where it belongs. The registry assembles the campaign pack and applies shared defaults such as edge doors. The pack builder derives the registry key from `room.id`.
 
+## Triggered doors
+
+For a door that starts open and becomes plate-controlled after a threshold is crossed, set its `initialOpen` to `true`, link at least one ordinary plate to it, and add a `doorTriggers` entry with `id`, `rect` and `doorId`. Each target accepts one trigger. Keep its rectangle inside the room and clear of walls, machine and exit. Both dimensions must exceed one movement step. A trigger may overlap its plate or a doorway.
+
+Any avatar's footprint touching the trigger interior activates it for that timeline branch. The door then stays open while a linked plate is held, with closure deferred while someone occupies it. Rewinding restores the historical activation state and reconciles the destination avatars. The threshold marker shows its activation and connects to its target door. Set `showConnector: false` to hide the dotted line while keeping the marker visible, as in `holdThatThought.ts`.
+
 ## Preview through Levels
 
 The Levels selector is the authoring preview. Start the local app with `npm start`, open it in a browser, and select the room in Levels. This uses the same assembled asset and validation path as the production campaign. A room that fails validation reports its room and field; fix that source before tuning its route. Historical verification fixtures are kept separately and should not be edited to prototype production rooms.

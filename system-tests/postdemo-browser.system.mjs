@@ -298,6 +298,10 @@ test("S20–S35 Chromium campaign, clock, pits, platforms, object portal, touch 
   const checkpoint = () => evaluate('JSON.parse(localStorage.getItem('+JSON.stringify(checkpointKey)+'))');
   const setCheckpoint = value => evaluate('localStorage.setItem('+JSON.stringify(checkpointKey)+','+JSON.stringify(value)+')');
   const pack=loadLevelPack(levelAsset).value;
+  const reciprocalOrder = pack.rooms.map(room => room.id);
+  const afterYouPosition = reciprocalOrder.indexOf("after-you");
+  assert.ok(afterYouPosition >= 0 && reciprocalOrder[afterYouPosition + 1] === "hold-that-thought",
+    "Levels registers After You immediately before Hold That Thought");
   const codes={east:"E",west:"W",north:"N",south:"S",idle:"I",
     "north-east":"NE","north-west":"NW","south-east":"SE","south-west":"SW"};
   const progress = (activeRoomId, clearedRoomIds = []) => ({ version: 2, activeRoomId, clearedRoomIds });
@@ -384,9 +388,16 @@ test("S20–S35 Chromium campaign, clock, pits, platforms, object portal, touch 
       assert.ok(aligned.every(([x,y,w,h]) => vertical ? y+h <= span[0] || y >= span[1] : x+w <= span[0] || x >= span[1]), "wall leaves a real gap");
     }
     assert.ok(!(await labels()).includes("EXIT"));
+    if (room.id === "after-you" || room.id === "hold-that-thought") {
+      const initialRoomLabels = await labels();
+      assert.ok(initialRoomLabels.includes("TRIGGER"), `${room.id} renders its inactive trigger`);
+      assert.ok(initialRoomLabels.some(label => /OPEN · WAITING/.test(label)), `${room.id} starts with the middle door open`);
+    }
     if (room.paintPatches.length) assert.ok((await labels()).includes("WET"), room.id);
     await evaluate("window.testPulseSamples = []; window.testTracks = 0");
     let sent = false, retrieved = false, pulseTicks = 0;
+    let reciprocalTriggerSeen = false;
+    let reciprocalHeldDoorSeen = false;
     for(const segment of schedules[index]) {
       let [direction, count, activate] = segment;
       while (pulseTicks > 0 && count > 3) {
@@ -408,6 +419,15 @@ test("S20–S35 Chromium campaign, clock, pits, platforms, object portal, touch 
       if (room.id === "return-route" && activate && (await hud()).countdown) {
         pulseTicks = 24;
       }
+      if (room.id === "after-you" || room.id === "hold-that-thought") {
+        const roomLabels = await labels();
+        reciprocalTriggerSeen ||= roomLabels.includes("LATCHED");
+        reciprocalHeldDoorSeen ||= roomLabels.some(label => /OPEN · LATCHED/.test(label));
+      }
+    }
+    if (room.id === "after-you" || room.id === "hold-that-thought") {
+      assert.ok(reciprocalTriggerSeen, `${room.id} visibly latches its trigger during replay`);
+      assert.ok(reciprocalHeldDoorSeen, `${room.id} visibly opens the middle door for the replay`);
     }
     if (room.portals.length) assert.ok(sent && retrieved, "trusted keyboard sent then retrieved the original cell without rewinding");
     if (room.id === "return-route") {
@@ -443,7 +463,7 @@ test("S20–S35 Chromium campaign, clock, pits, platforms, object portal, touch 
     t.diagnostic(`${index+1}/${pack.rooms.length} ${room.title} completed with trusted keys`);
   }
   assert.ok(await evaluate("window.testTrustedKeys > 100"));
-  await loadPage("Keep the Deck Moving");
+  await loadPage(pack.rooms.at(-1).title);
   assert.equal((await hud()).replays,"0");
   assert.equal((await hud()).carry,"");
   // An unsupported crossing uses the normal keyboard, failure scene, clock and restart.
@@ -459,9 +479,9 @@ test("S20–S35 Chromium campaign, clock, pits, platforms, object portal, touch 
   assert.equal((await hud()).clock, fallClock);
   await key("Restart", true); await frame(1); await key("Restart", false);
   assert.equal((await hud()).clock, "00:00");
-  await evaluate(`localStorage.removeItem(${JSON.stringify(checkpointKey)}); localStorage.setItem(${JSON.stringify(legacyCheckpointKey)}, ${JSON.stringify(JSON.stringify({ roomId: "power-up" }))})`);
-  await loadPage("Power Up", url);
-  assert.deepEqual(await checkpoint(), progress("power-up"), "legacy checkpoint migrates without inferred clears");
+  await evaluate(`localStorage.removeItem(${JSON.stringify(checkpointKey)}); localStorage.setItem(${JSON.stringify(legacyCheckpointKey)}, ${JSON.stringify(JSON.stringify({ roomId: "object-time-machine" }))})`);
+  await loadPage("Object Portal", url);
+  assert.deepEqual(await checkpoint(), progress("object-time-machine"), "legacy checkpoint migrates without inferred clears");
   // Check default WASD plus arrows through real browser input.
   const rawKey=async(code,value,keyCode,down)=>send("Input.dispatchKeyEvent",{type:down?"rawKeyDown":"keyUp",code,key:value,windowsVirtualKeyCode:keyCode});
   const livePosition=()=>evaluate('window.testCanvasTextMetrics.find(entry=>entry.text==="LIVE")');
@@ -472,7 +492,7 @@ test("S20–S35 Chromium campaign, clock, pits, platforms, object portal, touch 
   await rawKey("KeyW","w",87,false);await key("E",false);
   const diagonal=await livePosition();assert.ok(diagonal.screenX>east.screenX && diagonal.screenY<east.screenY);
   // Reload before touch play to remove the keyboard displacement.
-  await loadPage("Power Up");
+  await loadPage("Object Portal");
   await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:2,mobile:true,
     screenOrientation:{type:"portraitPrimary",angle:0}});
   await send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:5});
@@ -498,8 +518,12 @@ test("S20–S35 Chromium campaign, clock, pits, platforms, object portal, touch 
   const action={id:2,x:(mobile.action.left+mobile.action.right)/2,y:(mobile.action.top+mobile.action.bottom)/2};
   await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[stick]});
   await frame(48);
+  await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{...stick,x:(mobile.stick.left+mobile.stick.right)/2,y:mobile.stick.bottom-4}]});
+  await frame(43);
+  await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
   assert.match((await hud()).cue,/pick up amber/);
-  await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[stick,action]});
+  await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[action]});
   await frame(1);assert.match((await hud()).carry,/Carrying amber/);
   await send("Input.dispatchTouchEvent",{type:"touchCancel",touchPoints:[]});
   await frame(1);const stopped=await livePosition();await frame(5);
@@ -517,8 +541,8 @@ test("S20–S35 Chromium campaign, clock, pits, platforms, object portal, touch 
     await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await frame(1);
   };
-  await touchWalk(mobile.stick.left + 4, (mobile.stick.top + mobile.stick.bottom) / 2, 24);
-  await touchWalk((mobile.stick.left + mobile.stick.right) / 2, mobile.stick.bottom - 4, 43);
+  await touchWalk(mobile.stick.right - 4, (mobile.stick.top + mobile.stick.bottom) / 2, 19);
+  await touchWalk((mobile.stick.left + mobile.stick.right) / 2, mobile.stick.bottom - 4, 14);
   assert.match((await hud()).cue, /rewind.*with cell/);
   const rewindPoint = { id: 5, x: (mobile.action.left + mobile.action.right) / 2, y: (mobile.action.top + mobile.action.bottom) / 2 };
   await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [rewindPoint] });
@@ -578,10 +602,10 @@ test("S20–S35 Chromium campaign, clock, pits, platforms, object portal, touch 
   preview = await authorPreviewFixture(t);
   await loadPage("The Crossing Preview", new URL(authorPrefix, url).href);
   await click("#open-levels");
-  assert.match((await grid()).tiles.at(-1).label, /^24\. Author Preview/);
-  await click(".level-tile:last-child");
+  assert.match((await grid()).tiles.at(-1).label, new RegExp(`^${pack.rooms.length + 1}\\. Author Preview`));
+  await click(`.level-tile:nth-child(${pack.rooms.length + 1})`);
   await waitPlaying("Author Preview");
-  assert.equal((await hud()).level, "Room 24 of 24");
+  assert.equal((await hud()).level, `Room ${pack.rooms.length + 1} of ${pack.rooms.length + 1}`);
   const authoredStart = await livePosition();
   await move("E", 10);
   assert.ok((await livePosition()).screenX > authoredStart.screenX);

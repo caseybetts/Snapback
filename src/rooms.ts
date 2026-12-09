@@ -9,6 +9,8 @@ import { phaseShift } from "./rooms/phaseShift.js";
 import { finalExperiment } from "./rooms/finalExperiment.js";
 import { longWayRound } from "./rooms/longWayRound.js";
 import { someoneAlreadyDidThat } from "./rooms/someoneAlreadyDidThat.js";
+import { afterYou } from "./rooms/afterYou.js";
+import { holdThatThought } from "./rooms/holdThatThought.js";
 import { objectTimeMachine } from "./rooms/objectTimeMachine.js";
 import { matching } from "./rooms/matching.js";
 import { handoff } from "./rooms/handoff.js";
@@ -27,7 +29,7 @@ export { CAMPAIGN_SPEED };
 export const campaignRooms: readonly RoomAsset[] = [
   crossing, returnRoute, doubleLock,
   loadTest, phaseShift, finalExperiment,
-  longWayRound, someoneAlreadyDidThat, objectTimeMachine, matching, handoff, returnService,
+  longWayRound, someoneAlreadyDidThat, afterYou, holdThatThought, objectTimeMachine, matching, handoff, returnService,
   powerPressure, timedDelivery, bridgeRelay, twoDeliveries, keepClear, lastLight,
   pitCrossing, platePoweredPit, passingPlace, leaveMeALane,
 ].map(withEdgeDoors);

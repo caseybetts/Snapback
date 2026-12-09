@@ -1,5 +1,19 @@
 # Snapback unit testing report
 
+## Reciprocal door teamwork unit run (R61–R62)
+
+The component stage found that history snapshot copying omitted trigger latch IDs. After adding an immutable copy in history.ts, the build and full unit suite passed again with 189 passed, 0 failed and 0 skipped.
+
+**Run date** December 9, 2026
+
+**Result** The TypeScript and static asset build passed. The six reciprocal-door checks passed. After correcting the stale campaign fixture in `tests/second-playtest.test.mjs` to retain its legacy room in the local test pack, the full aggregate passed 189 checks with 0 failures and 0 skipped.
+
+`tests/reciprocal-door-unit.test.mjs` covers trigger asset validation, exactly-once scaling and immutable normalized geometry, strict footprint tangency for live and replay avatars, persistent/idempotent latch state after leaving, simultaneous trigger and plate occupancy, OR-controlled opening and deferred closure until a doorway occupant clears, and ordinary-room compatibility when optional trigger snapshot state is absent. The dedicated suite passed 6/6.
+
+The initial aggregate exposed a stale fixture lookup: `tests/second-playtest.test.mjs` expected the removed `power-up` room in the current pack. The fixture now appends that retained room only to its local test pack, restoring the intended legacy checks without changing campaign ordering. The full aggregate then passed 189/189.
+
+Commands: `npm run build`; `node --test --test-isolation=none --test-reporter=spec tests/reciprocal-door-unit.test.mjs`; `node --test --test-isolation=none --test-reporter=spec tests/*.test.mjs`.
+
 ## Post Fourth Playtest unit run (R50–R56)
 
 **Run date** December 8, 2026

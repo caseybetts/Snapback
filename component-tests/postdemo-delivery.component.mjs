@@ -170,7 +170,7 @@ test('I13 built site and its full runtime graph stay beneath an isolated reposit
 
     const pack = loadProduction(productionAsset);
     assert.equal(pack.ok, true);
-    assert.equal(pack.value.rooms.length, 23);
+    assert.equal(pack.value.rooms.length, productionAsset.order.length);
     assert.equal(pack.value.rooms[0].title, 'The Crossing');
     assert.deepEqual(pack.value.rooms.map(room => room.id), productionAsset.order, 'the served runtime starts with the declared full campaign sequence');
   } finally { server.close(); await once(server, 'close'); }

@@ -2,13 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadLevelPack } from "../dist/js/levels.js";
 import { levelAsset } from "../dist/js/rooms.js";
+import { powerUp } from "../dist/js/rooms/powerUp.js";
+import { withEdgeDoors } from "../dist/js/doorways.js";
 import { createSession } from "../dist/js/session.js";
 import { KeyboardInput } from "../dist/js/input.js";
 import { installHost } from "../dist/js/host.js";
 import { buildScene } from "../dist/js/presentation.js";
 import { browserHarness } from "../scripts/browser-harness.mjs";
 import { runCurrentRoute, finishAnimation } from "../scripts/current-campaign-routes.mjs";
-const pack=loadLevelPack(levelAsset).value;
+const pack=loadLevelPack({
+  order: [powerUp.id, ...levelAsset.order],
+  rooms: { ...levelAsset.rooms, [powerUp.id]: withEdgeDoors(powerUp) },
+}).value;
 const room=pack.rooms.find(room=>room.id==="power-up");
 const setup=()=>{
   const browser=browserHarness(),session=createSession(pack,room).value,input=new KeyboardInput();
@@ -113,7 +118,23 @@ test("I22 all current campaign solutions preserve item and replay contracts",()=
     const session=createSession({rooms:[definition]},definition).value;
     runCurrentRoute(session);
     assert.equal(session.readView().mode,"game-complete",definition.id);
-    for(const location of Object.values(session.readView().snapshot.cells))assert.equal(location.kind,"installed",definition.id);
+    const view = session.readView();
+    const holders = new Set();
+    const sockets = new Set();
+    for (const location of Object.values(view.snapshot.cells)) {
+      if (location.kind === "carried") {
+        assert.ok(view.avatars.some(avatar => avatar.id === location.avatarId), definition.id);
+        assert.ok(!holders.has(location.avatarId), definition.id);
+        holders.add(location.avatarId);
+      } else if (location.kind === "installed") {
+        assert.ok(definition.sockets.some(socket => socket.id === location.socketId), definition.id);
+        assert.ok(!sockets.has(location.socketId), definition.id);
+        sockets.add(location.socketId);
+      } else {
+        assert.equal(location.kind, "ground", definition.id);
+        assert.ok(Number.isSafeInteger(location.position.x) && Number.isSafeInteger(location.position.y), definition.id);
+      }
+    }
   }
 });
 

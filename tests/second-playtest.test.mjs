@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadLevelPack } from "../dist/js/levels.js";
-import { levelAsset } from "../dist/js/rooms.js";
+import { levelAsset as campaignAsset } from "../dist/js/rooms.js";
+import { powerUp } from "../dist/js/rooms/powerUp.js";
+import { withEdgeDoors } from "../dist/js/doorways.js";
 import { KeyboardInput } from "../dist/js/input.js";
 import { resolveLiveMotion, avatarFootprint, firstSolidPenetration, firstPairConflict, validMotion } from "../dist/js/geometry.js";
 import { scaleRoom } from "../dist/js/coordinates.js";
@@ -11,6 +13,10 @@ import { createHistory, getAt, stageAppend, stageBranch, applyDelta } from "../d
 import { createSession } from "../dist/js/session.js";
 import { buildScene } from "../dist/js/presentation.js";
 
+const levelAsset = {
+  order: [...campaignAsset.order, powerUp.id],
+  rooms: { ...campaignAsset.rooms, [powerUp.id]: withEdgeDoors(powerUp) },
+};
 const loaded = loadLevelPack(levelAsset);
 assert.equal(loaded.ok, true, JSON.stringify(loaded.error));
 const pack = loaded.value;

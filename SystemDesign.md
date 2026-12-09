@@ -1,8 +1,8 @@
 # Snapback system design
 
-**Status:** Post Fourth Playtest automated verification passed. Physical mobile verification and human playtesting are pending. [System testing](SystemTesting.md#post-fourth-playtest-system-run-r50r56)
+**Status:** R61–R62 automated verification passed in unit, component and system order. The build passed. Human playtesting and physical mobile verification remain pending. [System testing](SystemTesting.md#r61r62-system-verification-s36s37)
 
-**Requirements baseline:** [Requirements.md](Requirements.md), R01–R56. Section 12 defines the target for R50–R56. Sections 9–11 retain the earlier playtest baselines.
+**Requirements baseline:** [Requirements.md](Requirements.md). Section 13 defines the R61–R62 design target. R57–R60 are separately numbered backlog requirements awaiting their own design. Section 12 defines R50–R56. Sections 9–11 retain the earlier playtest baselines.
 
 **V-model stage:** System and architectural design, paired with system verification and subsystem integration planning
 
@@ -322,3 +322,34 @@ The portal change is ordinary room history. Rewinding across a transfer restores
 | S33 | R53–R54, R11, R16, R19 | Fall into a pit and restart, cross an always-moving platform, and solve the remote-plate room by rewind and riding. Exercise boarding tolerance, early step-off, rewind during travel, plate release and resume, and a failed past ride with pit or platform attribution. |
 | S34 | R55, R44, R46, R11, R34 | Rewind while carrying a cell and observe both versions, their separate ownership and the past version's retirement. Rewind again before an earlier birth and verify that version returns once. Check a changed terminal inventory, an empty-handed rewind, landing failure, and restart. |
 | S35 | R56, R34, R11, R16, R21 | Transfer at the same room time, retrieve the same version, reuse the portal once clear and clear the redesigned room. Exercise wrong type, occupied output, restoration before and after transfer, a blocked recorded transfer, and restart. |
+
+## 13. Reciprocal door teamwork design (R61–R62)
+
+### 13.1 Triggered door behavior (R61)
+
+Design decision from the selected concepts. A door can have a linked floor trigger beyond the first doorway and an ordinary return plate. Before that trigger is activated, the middle door is commanded open. Once any live or recorded avatar overlaps the trigger with its full collision footprint, its activation is latched for the current timeline branch. The middle door is then commanded open exactly while at least one linked return plate is held. Leaving or revisiting the trigger preserves the latch.
+
+Use boundary occupancy, as with existing floor controls. Place the trigger across the full far-side lane so crossing the first door activates it. Require a trigger large enough to be sampled at walking speed. Draw its floor boundary and a control connection to the middle door so the transition has a visible cause. A marker in the doorway can trigger when the avatar's leading edge reaches it, before the entire body clears the first door.
+
+Evaluate movement against doors at the interval start. At the next boundary, evaluate triggers and plates together, then derive the next door command. A trigger and return plate occupied on the same boundary leave the middle door commanded open. If it is commanded closed while occupied, retain its effective open state until every avatar clears it, following R24. A closed door continues to clip live movement and break an obstructed replay under R16. Merely being late to a plate while the replay is waiting safely does not cause a break.
+
+The latch is authoritative puzzle history. Rewind restores the destination latch value before reconciling that boundary's actual avatar occupancy. A live avatar landing on a trigger may activate it at that destination. A future trigger event is recomputed from the changed branch. Trigger activation does not alter a sealed avatar path. Restart and room selection clear attempt-local trigger state. Negative time uses the same rules. Failed steps and rejected rewinds preserve the last committed state. R14 retains success after a valid exit boundary.
+
+### 13.2 Room progression and bootstrap (R62)
+
+Use distinct operator and helper lanes with visible controls and three doors A, B and C. On the original solo trip, the operator holds the plate for A, walks through initially open B, holds the plate for C, and reaches the time machine. Author walls and controls so reaching the machine requires visiting both plate stations. The helper lane remains unused on this trip, so B's trigger stays inactive.
+
+After rewinding, the live avatar leaves the machine by a separate return route to the helper lane's start. The rewind duration and first plate hold must allow that journey. Replay at A admits the live avatar, whose crossing triggers B closed. The live avatar holds the return plate for B until the replay clears it. The replay then holds C open, allowing the live avatar to finish. The machine return route must provide no bypass of A, B's assistance requirement or C.
+
+After You introduces the exchange in adjacent corridors. Put its return plate beyond A, with room to stop and see the replay approach B. Keep the trigger far enough before the replay's B crossing that failing to help blocks the recorded movement. Provide at least three seconds of spare response time beyond an ordinary intended route.
+
+Hold That Thought follows After You in campaign order. Put the return plate in A's doorway, with the trigger positioned so the live avatar activates it while holding that plate. R24 keeps A open while occupied when the replay leaves its first plate. Walking straight through must release the return plate early enough to block the replay before it enters B. Waiting until the replay fully clears B makes the exchange succeed. The time machine return route and exit route must avoid avatar collisions at the handoff.
+
+Record short briefs beside both room sources when implementation begins. Preserve the teamwork discovery and the intended sightlines. Playtests assess whether players look back, recognize whose turn it is to help, and become faster on repetition. These are human observations with no fixed retry-count pass criterion.
+
+### 13.3 Planned system verification
+
+| Scenario | Requirements | Observable outcome |
+|---|---|---|
+| S36 | R61, R11, R16, R19, R21, R24 | Show initially open B, trigger it from either avatar role, release and reenter the trigger, and operate its plate. Check simultaneous trigger and plate contact, doorway occupancy, contradictory replay attribution, signed-time rewind before/at/after activation, failed rewind and reset. |
+| S37 | R62, R61, R04, R43 | Launch both rooms from Levels in the chosen order. Complete each solo preparation and one-rewind cooperative route. Omitting help must break the replay at B. In Hold That Thought, leaving before the replay reaches B fails and leaving after it clears succeeds. Check diagonal bypasses and return routes. Human playtests assess comprehension and faster repetition. |

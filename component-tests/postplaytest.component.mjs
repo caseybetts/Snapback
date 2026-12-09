@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadLevelPack } from "../dist/js/levels.js";
 import { levelAsset } from "../dist/js/rooms.js";
+import { powerUp } from "../dist/js/rooms/powerUp.js";
+import { withEdgeDoors } from "../dist/js/doorways.js";
 import { createSession } from "../dist/js/session.js";
 import { KeyboardInput } from "../dist/js/input.js";
 import { installHost } from "../dist/js/host.js";
@@ -86,7 +88,9 @@ test("I25 revised paint routes clear and boundary apertures remain open in artwo
   });
   const hud = { ownerDocument: { getElementById() { return null; } } };
   for (const id of ["power-up", "return-route", "bridge-relay"]) {
-    const room = pack.rooms.find(item => item.id === id);
+    const room = id === powerUp.id
+      ? loadLevelPack({ order: [id], rooms: { [id]: withEdgeDoors(powerUp) } }).value.rooms[0]
+      : pack.rooms.find(item => item.id === id);
     assert.ok(room, `${id} is present in the campaign`);
     const game = createSession({ rooms: [room] }, room).value;
     let sawPaint = false;

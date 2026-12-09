@@ -35,8 +35,8 @@ export async function authorPreviewFixture(test) {
   const registry = join(folder, "src", "rooms.ts");
   const registered = (await readFile(registry, "utf8"))
     .replace("export { CAMPAIGN_SPEED };", 'import { authorPreview } from "./rooms/authorPreview.js";\nexport { CAMPAIGN_SPEED };')
-    .replace("pitCrossing, platePoweredPit,", "pitCrossing, platePoweredPit, authorPreview,");
-  assert.match(registered, /platePoweredPit, authorPreview,/);
+    .replace("leaveMeALane,\n].map(withEdgeDoors)", "leaveMeALane, authorPreview,\n].map(withEdgeDoors)");
+  assert.match(registered, /leaveMeALane, authorPreview,/);
   await writeFile(registry, registered);
 
   const build = async () => {
