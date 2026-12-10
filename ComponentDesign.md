@@ -22,6 +22,7 @@ Component IDs are traceability references. Named operations in this document des
 | C10 | Presentation | Rendered room, controls and status, rewind preview, frozen failure display | Consumes read-only session views from C04 |
 | C11 | Static build and assets | Complete browser artifact and repository-relative resource paths | Packages C01, C03, C10 and their dependencies |
 | C12 | Room checkpoint storage | Versioned browser record of the active room ID | C01 supplies the validated campaign and successful room changes |
+| C13 | Room editor | Draft state, object palette, map manipulation, inspector, and JSON exchange | C03, C01, C04, C10, C11 |
 
 The runtime supplies commands to the session, which calls the simulation with the room state and replay instructions. The simulation returns a result. The session then commits room state and history, completes the room, rewinds, or freezes. Presentation reads the result through a session view. History and replay are independent stores so replacing future room states does not erase past avatars.
 
@@ -393,3 +394,51 @@ C10 draws a distinct threshold marker and its link to the controlled door. Show 
 | I33 | S36 | C03/C07/C08/C09 validate and scale the trigger, derive a latched door from both avatar roles and simultaneous plate occupancy, defer occupied closure and attribute an obstructed replay to the door. Ordinary rooms retain their existing controls. |
 | I34 | S36 | C04/C05/C06/C09 restore before, at and after activation, including negative time and a live landing on the trigger. Exercise branch recomputation, replay births/retirement, rejected rewinds and clean resets. |
 | I35 | S37 | C03/C04/C07/C09/C10/C11 assemble, package and select both rooms. Prove the solo bootstrap, cooperative completion, failure without reciprocal help, threshold plate timing and visible trigger/door feedback. |
+
+## 14. Room editor component contracts (R63–R66)
+
+### 14.1 Draft, map, and inspector (C13, C03)
+
+C13 owns an editable copy of one unscaled, assembled `RoomAsset`, a selected object key, and candidate field or gesture state. Initialize from a default template or deep-copy an entry in `campaignRooms` after its edge-door transformation. Preserve authored IDs and properties. Assign stable unique IDs to new objects. Keep authored geometry separate from the generated perimeter and fixed-point runtime geometry.
+
+A shared object catalog defines point and rectangle handles, inspector fields, defaults, and link targets for each `RoomAsset` kind. Include bounds, metadata, movement settings, entry and exit, the machine, walls, doors, plates, paint patches, passages, relays, bridges, shutters, pits, platforms, cells, sockets, portals, and door triggers. Moving a machine translates its activation center. Platform endpoints are displayed as positions and stored as displacement. Portal outputs have their own point handle. Edge aperture edits anchor the corridor on the selected edge and keep its related entry pose or exit region in sync. The map shows generated perimeter geometry as read-only context. C03 supplies the same perimeter rule used at play time.
+
+Run C03 validation on the candidate draft as a single-room pack. The map reads draft geometry directly, so the author can fix invalid links or placements in context. Associate existing validation diagnostics with controls and object rows where possible. Keep unparseable field text separate from the draft and disable Play while it remains pending. Use the same validation contract for the Play action, including a fresh validation of the draft being launched.
+
+### 14.2 Playtest host and JSON exchange (C13, C01, C04, C10, C11)
+
+C13 creates a fresh session from the validated pack through C04 and mounts the existing C01 host with C10 presentation and no campaign progress port or level picker. C13 keeps the selected object and editable asset while the host runs. Returning to editing disposes the host and restores editor focus. C11 packages the local editor page and browser modules with relative asset URLs and serves the page through the existing local static server.
+
+Exchange a JSON envelope with `format: "snapback-room"`, `version: 1`, and `room` containing the full authored asset in world units. Opening a file parses and checks the envelope and known field shapes before replacing the draft. Import preserves optional properties and exact integers. Semantic validation is separate so work in progress stays editable. File exchange uses the browser's file picker and downloads. The envelope contains no session state, generated perimeter, or campaign progression. Imported assets are already assembled and enter C03 directly without another call to `withEdgeDoors`.
+
+### 14.3 Planned integration verification
+
+| ID | System | Check |
+|---|---|---|
+| I36 | S38 | Connect palette, map, inspector, and draft state. Confirm both input paths update the same geometry immediately. Exercise selection, linked fields, and diagnostics on an incomplete draft. Compare an existing room copy to its assembled campaign asset. |
+| I37 | S39 | Pass edited geometry from C13 through C03 into a new C04 session. Exercise restart, completion, and repeated entry and return. Check that host disposal releases input and the frame loop, editor state survives, and no campaign progress is written. |
+| I38 | S40 | Round-trip a room with representative optional fields, exact geometry, links, and explicit openings. Confirm parsed data produces equivalent game geometry. Reject bad files without replacing the current draft. |
+
+## 15. Room editor follow-up contracts (R67–R70)
+
+### 15.1 Tool selection and closing-door placement (C13, C03, C09)
+
+C13 derives the button bank and dropdown from shared tool metadata and uses one active-tool value for both. Keep mode selection separate from authored edits. Both entry points use the same commands, pointer shapes, help text, and selection updates. Keep transient placement geometry in the editor controller and render it as a map preview.
+
+The Closing door tool uses two rectangle placements. After the first, show the candidate door and prompt for the far-side trigger. Suspend Play and Download while the pair is unfinished. Cancellation drops the candidate. After the second, allocate distinct room-wide IDs, create an initially open door and its linked trigger, and commit both in one editor command. Use the existing trigger display and inspector fields. Edits and deletion use the existing object and link rules, so a dangling target remains visible as a diagnostic.
+
+C03 accepts a triggered door with zero or more linked plates. Keep the current validation of initial state, unique targets, bounds, machine and exit clearance, trigger size, and conflicting socket or relay controls. C09 uses the existing trigger latch, occupied closure deferral, and optional plate reopening. No new snapshot state, authored record kind, or JSON version is needed.
+
+### 15.2 Draft history and editor clipboard (C13)
+
+Centralize accepted draft mutations through one commit boundary. Store before and after draft snapshots with their selections. Coalesce accepted inputs within one inspector focus session while continuing to preview each valid value. Finalize that session before the next authored action, Play, or Download. Keep invalid field text and pointer candidates outside history. Escape reverts pending field text to the last accepted value. Undo and Redo are available once pending field text and active map placements are resolved. History restore redraws, revalidates, and derives dirty state using the existing saved snapshot. Successful draft replacement resets history and the editor clipboard.
+
+Keep a copy of the selected authored record in the editor clipboard, with its trigger when copying a closing door. Exclude singleton room features and synthetic handles from standalone duplication. Preserve authored properties and references, and remap links between records copied together. Maintain room-wide unique IDs, including references to missing objects, so paste cannot accidentally repair a dangling link. Translate the copied bounds and absolute points together. Keep relative displacements unchanged. Commit and select the duplicate only after finding an offset within room bounds. Run the ordinary gameplay validator afterward. Bind editor shortcuts only in edit mode and outside editable controls, and consume the event only when the editor handles the action.
+
+### 15.3 Planned integration verification
+
+| ID | System | Check |
+|---|---|---|
+| I39 | S41 | Exercise button and dropdown selection, shared placement and cancellation, and active state after a successful add and draft replacement. |
+| I40 | S42 | Trace two map gestures through one draft edit, export and restore the linked pair, and launch a session. Observe latch, safe closure, rewind, and restart. Verify the optional plate and existing content paths. |
+| I41 | S43 | Verify undo and redo across map and inspector edits, paired placement and paste, and restoration of selection, validation and dirty state. Check clipboard offset and links, keyboard scope, cancellation, and the accepted draft replacement boundary. |

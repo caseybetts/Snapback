@@ -1,0 +1,212 @@
+{
+  "format": "snapback-room",
+  "version": 1,
+  "room": {
+    "id": "hold-that-thought",
+    "title": "Hold That Thought",
+    "hint": "Pause on both upper plates to record your route. After rewinding, go back to the middle door, then loop around above. Hold the switch below the door until your past self gets through.",
+    "bounds": {
+      "left": 0,
+      "top": 0,
+      "right": 6144,
+      "bottom": 2560
+    },
+    "entry": {
+      "x": 68,
+      "y": 896
+    },
+    "machine": {
+      "id": "machine",
+      "rect": {
+        "left": 5568,
+        "right": 5824,
+        "top": 768,
+        "bottom": 1024
+      },
+      "activationCenter": {
+        "x": 5696,
+        "y": 896
+      },
+      "rewindSeconds": 20
+    },
+    "exit": {
+      "id": "exit",
+      "rect": {
+        "left": 6008,
+        "right": 6144,
+        "top": 1500,
+        "bottom": 1828
+      }
+    },
+    "movement": {
+      "speed": 18,
+      "halfWidth": 64,
+      "halfHeight": 64,
+      "pairInset": 16
+    },
+    "walls": [
+      {
+        "id": "return-divider",
+        "rect": {
+          "left": 1024,
+          "top": 384,
+          "right": 2944,
+          "bottom": 640
+        }
+      },
+      {
+        "id": "machine-side-divider",
+        "rect": {
+          "left": 3200,
+          "top": 384,
+          "right": 6144,
+          "bottom": 640
+        }
+      },
+      {
+        "id": "lane-divider",
+        "rect": {
+          "left": 1024,
+          "top": 1152,
+          "right": 6144,
+          "bottom": 1408
+        }
+      },
+      {
+        "id": "helper-south",
+        "rect": {
+          "left": 0,
+          "top": 1920,
+          "right": 1856,
+          "bottom": 2560
+        }
+      },
+      {
+        "id": "walls-5",
+        "rect": {
+          "left": 1024,
+          "right": 1216,
+          "top": 640,
+          "bottom": 1152
+        }
+      },
+      {
+        "id": "helper-south-copy",
+        "rect": {
+          "left": 3008,
+          "right": 6144,
+          "top": 1920,
+          "bottom": 2560
+        }
+      },
+      {
+        "id": "walls-7",
+        "rect": {
+          "left": 2304,
+          "right": 2560,
+          "top": 1408,
+          "bottom": 1984
+        }
+      }
+    ],
+    "doors": [
+      {
+        "id": "first-door",
+        "rect": {
+          "left": 1728,
+          "right": 1856,
+          "top": 1408,
+          "bottom": 1920
+        },
+        "initialOpen": false
+      },
+      {
+        "id": "middle-door",
+        "rect": {
+          "left": 3648,
+          "right": 3776,
+          "top": 640,
+          "bottom": 1152
+        },
+        "initialOpen": true
+      },
+      {
+        "id": "last-door",
+        "rect": {
+          "left": 4864,
+          "right": 4992,
+          "top": 1408,
+          "bottom": 1920
+        },
+        "initialOpen": false
+      }
+    ],
+    "plates": [
+      {
+        "id": "first-plate",
+        "rect": {
+          "left": 1728,
+          "right": 1856,
+          "top": 640,
+          "bottom": 1152
+        },
+        "doorId": "first-door"
+      },
+      {
+        "id": "return-plate",
+        "rect": {
+          "left": 3648,
+          "right": 3776,
+          "top": 1408,
+          "bottom": 1920
+        },
+        "doorId": "middle-door"
+      },
+      {
+        "id": "last-plate",
+        "rect": {
+          "left": 4864,
+          "right": 4992,
+          "top": 704,
+          "bottom": 1088
+        },
+        "doorId": "last-door"
+      }
+    ],
+    "doorTriggers": [
+      {
+        "id": "help-back-trigger",
+        "rect": {
+          "left": 1024,
+          "right": 1088,
+          "top": 1408,
+          "bottom": 1920
+        },
+        "doorId": "middle-door",
+        "showConnector": false
+      }
+    ],
+    "passages": [],
+    "entryDoor": {
+      "id": "entry-doorway",
+      "inward": "east",
+      "rect": {
+        "left": 0,
+        "right": 136,
+        "top": 732,
+        "bottom": 1060
+      }
+    },
+    "exitDoor": {
+      "id": "exit-doorway",
+      "inward": "west",
+      "rect": {
+        "left": 6008,
+        "right": 6144,
+        "top": 1500,
+        "bottom": 1828
+      }
+    },
+    "paintPatches": []
+  }
+}

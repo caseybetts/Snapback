@@ -691,3 +691,55 @@ Plan route fixtures proving the solo first trip never activates B's trigger, B i
 ### Handoff
 
 Implementation covers R61–R62 and the selected two rooms. The numbered Post Fifth Playtest backlog R57–R60 requires separate design work. When implementation is authorized, implement the trigger state contract before tuning room geometry and record any necessary design adjustment. When verification is authorized separately, run unit, component and system checks in order and record results in UnitTesting.md, ComponentTesting.md and SystemTesting.md. Human playtests then assess cooperation and faster repetition.
+
+## Room editor implementation units (R63–R66)
+
+### U13.1 Draft operations and object catalog (R63–R64, I36, S38)
+
+Use typed edits that take an unscaled asset and replace only the affected room values. Identify an object by its collection and stable ID, or by the field name for singleton objects. Generate IDs unique within the room, including reserved perimeter IDs. Offer links by compatible target ID. When an object is removed, preserve outstanding references so the author can see and repair them. Guard required records against deletion.
+
+Test template validation, copy isolation, ID allocation, two objects at the same location, stable selection through edits, and deleting a linked object. Check that edits to one geometry field preserve optional room data such as trigger connector settings and one-way cargo restrictions.
+
+### U13.2 Geometry and inspector input (R63–R64, I36, S38)
+
+Convert pointer coordinates through the current fitted map transform, accounting for any offset and canvas scaling. Snap pointer displacement or new endpoints to 64 authored units (one quarter of a tile). Keep the unsnapped starting position as the reference for moving existing objects. Normalize rectangles drawn in either direction. Capture the pointer during a gesture, draw the candidate on movement, commit on release, and restore the pre-gesture draft on cancellation. Disallow degenerate rectangles.
+
+Convert inspector tile values at 256 units per tile and accept only finite coordinates expressible in integer authored units. Reject empty or partial numbers without coercing them to zero. Preserve parsed settings in their declared units, including rewind seconds and shutter ticks. Link edits update the same draft used by pointer input. Verify field parsing, map conversion, snapping with fractional starting geometry, reverse drag, cancellation, edge anchoring on all four normals, machine landing offsets, and platform and portal endpoint behavior.
+
+### U13.3 Draft validation and playtest lifecycle (R64–R65, I36–I37, S38–S39)
+
+Wrap the draft in a single-room asset keyed by its room ID. Invoke `loadLevelPack` and expose diagnostics for the active candidate. A Play action revalidates a committed snapshot before calling `createSession`. Mount one host at a time. Use its disposer on return before showing and focusing the editor. The play session has its own keyboard state and receives no checkpoint storage port. The editor page exposes a return control during play, including after a failure or win.
+
+Check successful launch, blocked launch on semantic errors or unfinished edits, single mount/dispose across repeated playtests, and retention of the draft and selection. Check that reopening Play starts a fresh attempt.
+
+### U13.4 JSON file codec and replacement (R66, I38, S40)
+
+Serialize the current authored asset into the versioned envelope defined in the component design. Parse JSON as unknown and check the envelope, supported version, required fields, collection and property types, and finite integer geometry before exposing it to the editor. Keep domain checks such as link validity and collision clearance in the game validator. Treat imported names as text. Retain the current draft until parsing, structure checks, and any pending discard confirmation succeed. Track dirty state against the last opened or exported snapshot. On export, resolve or discard pending field text explicitly so the file reflects the committed draft.
+
+Test exact round-trips across optional object kinds and fractional tile positions, preservation of explicit edge openings, invalid JSON, wrong format or version, malformed geometry, invalid links, and cancelled replacement. Verify that the serializer omits campaign progress and runtime-generated state.
+
+### Handoff
+
+R63–R66 are ready for implementation. After implementation, verify the planned unit checks, I36–I38, and S38–S40 in order when verification is authorized.
+
+## Room editor follow-up units (R67–R70)
+
+### U13.5 Map tool controls (R67, I39, S41)
+
+Define the shared toolbar order and labels in the tool catalog. Project the active tool into the dropdown value and the buttons' pressed states. Route both controls through the same tool change operation. Reset to Select and move after a completed placement or successful draft replacement. Verify parity, keyboard focus, full dropdown coverage, and cancellation of an in-progress gesture when a different tool is chosen.
+
+### U13.6 Closing-door draft placement and validation (R68, I40, S42)
+
+Keep the first rectangle as a transient doorway candidate. For the second rectangle reuse the snapped geometry operation, then create both linked records in one pure draft edit and select the resulting door. Escape or cancellation before completion makes no history entry. Validate plate-free triggers in C03 and reuse C09's latch and door resolution. Verify unique IDs, correct wiring, initially open state, occupancy deferral, latch persistence, optional plate reopening, rejection of conflicting controls, and import and export through the existing record shapes.
+
+### U13.7 Edit history (R69, I41, S43)
+
+Track up to 20 effective commits with before and after selection. Group inspector edits by focus session. Ignore no-op and cancelled edits. Undo restores the previous snapshot and makes it redoable. Redo restores the later snapshot. A new commit drops the redo branch. A restoration redraws and validates the snapshot without creating a history entry. Verify three or more mixed steps, history capacity, focus grouping, dirty state when undo returns to the exported snapshot, and reset only after a replacement succeeds.
+
+### U13.8 Copy, paste, and shortcut routing (R70, I41, S43)
+
+Capture an immutable authored object or a closing-door pair. Generate fresh IDs from the current draft and reserve IDs still referenced by controls. Try signed quarter-tile offsets in down-right, down-left, up-right, up-left order. Shift rectangle edges, point positions, and absolute endpoints by the same offset. Retain platform displacement and rewire only the paired trigger to its duplicated door. Reject a placement if none of the offsets keep all copied geometry in bounds. Treat a successful paste as one commit. Verify geometry and links, repeated ID allocation, clipboard independence from later source edits, singleton guards, failed placement, and native text shortcuts during inspector focus.
+
+### Handoff
+
+R67–R70 are designed and ready for the coding phase. After implementation, verify the unit checks, I39–I41, and S41–S43 in order when verification is authorized.

@@ -25,6 +25,7 @@ import { pitCrossing } from "./rooms/pitCrossing.js";
 import { platePoweredPit } from "./rooms/platePoweredPit.js";
 import { passingPlace } from "./rooms/passingPlace.js";
 import { leaveMeALane } from "./rooms/leaveMeALane.js";
+import { raceYouThere } from "./rooms/raceYouThere.js";
 export { CAMPAIGN_SPEED };
 export const campaignRooms: readonly RoomAsset[] = [
   crossing, returnRoute, doubleLock,
@@ -32,7 +33,7 @@ export const campaignRooms: readonly RoomAsset[] = [
   longWayRound, someoneAlreadyDidThat, afterYou, holdThatThought, objectTimeMachine, matching, handoff, returnService,
   powerPressure, timedDelivery, bridgeRelay, twoDeliveries, keepClear, lastLight,
   pitCrossing, platePoweredPit, passingPlace, leaveMeALane,
-].map(withEdgeDoors);
+].map(withEdgeDoors).concat(raceYouThere);
 
 export const levelAsset: LevelPackAsset = {
   order: campaignRooms.map(room => room.id),

@@ -1,5 +1,33 @@
 # Snapback system testing report
 
+## Room editor follow-up system verification (R67–R70, S41–S43)
+
+After the build, 203 unit checks, and 74 component checks passed, the full system suite passed **22 checks with zero failures or skips**. Chrome/158.0.8127.108 also cleared all 24 campaign rooms, including the existing plate-linked triggered door rooms.
+
+| Scenario | Verified result |
+|---|---|
+| S41 | Used the common-tool bank with mouse and keyboard, placed a wall, and selected a less common tool from the dropdown. The active state followed both controls. |
+| S42 | Created and downloaded a plate-free closing door and trigger, then reopened the JSON and played the draft. Crossing latched the door, the closed door blocked the return, a rewind before activation restored the open state, and restart cleared the latch. |
+| S43 | Used three consecutive Undo and Redo steps across map, inspector, and paste edits. Checked the 20-edit limit, selection, redo branching, and fresh history after import. Verified the wall copy offset, paired trigger remapping, and text field shortcut handling. A focused rerun also verified that undo to the imported snapshot clears the unsaved-changes guard. |
+
+Corrected the Chrome fixture's route, timing and tool lookup. The focused and aggregate runs passed, followed by the focused check for the unsaved-changes guard. No production changes were needed during verification. Human playtesting remains pending.
+
+[Chromium checks](system-tests/postdemo-browser.system.mjs)
+
+## Room editor system verification (R63–R66, S38–S40)
+
+**December 10, 2026.** The full system suite passed 21 checks with zero failures or skips after the build, 197 unit checks, and 69 component checks passed. Chrome/158.0.8127.108 cleared all 24 campaign rooms and executed the editor workflow beneath the repository URL prefix. The loopback delivery check verified the editor page, stylesheet, and browser entry modules.
+
+| Scenario | Verified result |
+|---|---|
+| S38 | Copied a campaign room and started a fresh draft. Sent trusted pointer input to draw, move, and resize a wall and place and move a cell. Selected overlapping objects via the list. Revised geometry in the inspector, recovered an incomplete field with Escape, and observed Play disable after deleting a linked door. |
+| S39 | Repaired the link, launched the draft, confirmed the wall blocked movement, restarted, activated the plate and passed its linked door, then cleared the room. Back to edit restored the selected wall. The seeded campaign checkpoint and progress matched before and after playing the draft. |
+| S40 | Downloaded the draft through Chrome, reopened it via the file input in a fresh editor, and checked the restored geometry. A structurally valid file with a missing target remained editable with Play disabled. Malformed JSON and an unsupported version produced errors while preserving the active draft. |
+
+The first browser run found that the temporary authoring fixture omitted the editor HTML and CSS from its build inputs. The fixture now includes both. The editor fixture was corrected to expect the actual quarter-tile delta, advance the exit animation on the controlled clock, and serialize the seeded checkpoint before writing it to storage. The focused browser check and the final system aggregate passed. Human usability playtesting remains pending.
+
+[Browser checks](system-tests/postdemo-browser.system.mjs) · [Delivery checks](system-tests/delivery.system.mjs)
+
 ## R61–R62 system verification (S36–S37)
 
 **Run date** December 9, 2026

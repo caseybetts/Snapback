@@ -16,10 +16,18 @@ Copy a small source such as `src/rooms/pulseChamber.ts`, give the room a new sta
 
 ## Triggered doors
 
-For a door that starts open and becomes plate-controlled after a threshold is crossed, set its `initialOpen` to `true`, link at least one ordinary plate to it, and add a `doorTriggers` entry with `id`, `rect` and `doorId`. Each target accepts one trigger. Keep its rectangle inside the room and clear of walls, machine and exit. Both dimensions must exceed one movement step. A trigger may overlap its plate or a doorway.
+For a door that starts open and closes after a threshold is crossed, set its `initialOpen` to `true` and add a `doorTriggers` entry with `id`, `rect` and `doorId`. Link an ordinary plate if the player should be able to reopen the door. Each target accepts one trigger. Keep its rectangle inside the room and clear of walls, machine and exit. Both dimensions must exceed one movement step. A trigger may overlap its plate or a doorway.
 
 Any avatar's footprint touching the trigger interior activates it for that timeline branch. The door then stays open while a linked plate is held, with closure deferred while someone occupies it. Rewinding restores the historical activation state and reconciles the destination avatars. The threshold marker shows its activation and connects to its target door. Set `showConnector: false` to hide the dotted line while keeping the marker visible, as in `holdThatThought.ts`.
 
 ## Preview through Levels
 
-The Levels selector is the authoring preview. Start the local app with `npm start`, open it in a browser, and select the room in Levels. This uses the same assembled asset and validation path as the production campaign. A room that fails validation reports its room and field; fix that source before tuning its route. Historical verification fixtures are kept separately and should not be edited to prototype production rooms.
+Start the local app with `npm start` and use Levels to preview a registered room. This uses the assembled asset and validation path of the production campaign. A room that fails validation reports its room and field. Historical verification fixtures are separate from production rooms.
+
+## Edit a draft in the browser
+
+With the local app running, open [the room editor](http://127.0.0.1:4173/editor.html). Start a new room, copy a campaign room, or open a Snapback room JSON file. Use the map tool to add objects, drag to move or resize them, and use the inspector for precise values and links. Play from start runs an isolated attempt. Back to edit restores the draft and selection.
+
+Download JSON to keep a draft or hand it off for integration into a room source file. The file contains an assembled room asset with explicit edge doors and already clipped walls. When integrating it, preserve those openings and use that asset directly instead of applying `withEdgeDoors` again.
+
+Use the tool buttons for common objects, or choose another tool from the dropdown. To place a Closing door, draw the doorway and then the trigger on the far side. Use Undo and Redo to step through draft edits. With a map object selected, use Ctrl+C and Ctrl+V to place an offset copy.

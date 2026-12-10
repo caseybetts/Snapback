@@ -53,14 +53,15 @@ test("R61 loader rejects invalid trigger identities, door links, and duplicate t
   rejected(asset, "doorTriggers");
 });
 
-test("R61 loader enforces initially open, plate controlled doors and trigger geometry", () => {
+test("R61 and R68 loader enforces initially open triggered doors and accepts an optional plate", () => {
   let asset = validRoom();
   asset.doors.find(door => door.id === "middle-door").initialOpen = false;
   rejected(asset, "doorTriggers.0.doorId");
 
   asset = validRoom();
   asset.plates = asset.plates.filter(plate => plate.doorId !== "middle-door");
-  rejected(asset, "doorTriggers.0.doorId");
+  const plateFree = loadLevelPack({ order: [asset.id], rooms: { [asset.id]: asset } });
+  assert.equal(plateFree.ok, true, JSON.stringify(plateFree.error));
 
   asset = validRoom();
   asset.doorTriggers[0].rect.right = asset.doorTriggers[0].rect.left + asset.movement.speed;

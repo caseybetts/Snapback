@@ -12,6 +12,18 @@ async function get(path) {
   return response;
 }
 
+test("S38 delivers the editor page, style and browser entry modules", async () => {
+  const page = await get("/editor.html");
+  assert.match(page.headers.get("content-type"), /text\/html/i);
+  const html = await page.text();
+  assert.match(html, /href="\.\/editor\.css"/);
+  assert.match(html, /src="\.\/js\/editor\.js"/);
+  assert.match((await get("/editor.css")).headers.get("content-type"), /text\/css/i);
+  for (const module of ["editor", "editor-data", "editor-map"]) {
+    assert.match((await get(`/js/${module}.js`)).headers.get("content-type"), /javascript/i);
+  }
+});
+
 test("delivered page, styling, and browser module graph are served", async () => {
   const pageResponse = await get("/");
   assert.match(pageResponse.headers.get("content-type") ?? "", /text\/html/i);

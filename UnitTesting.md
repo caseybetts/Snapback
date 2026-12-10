@@ -1,5 +1,21 @@
 # Snapback unit testing report
 
+## Room editor follow-up unit run (R67–R70)
+
+The build and full unit suite passed. **203 passed, zero failed or skipped.** The focused checks cover common tool metadata, cancellation before a drag commits, plate-free and plate-linked trigger behavior, closing-door record creation, and copy offsets, geometry, IDs, and link remapping.
+
+Updated the earlier R61 loader fixture to accept a valid triggered door without a plate while retaining its other rejection checks. The focused and full unit runs passed after that change. Inspector history and browser key routing are exercised through the editor workflow during system verification.
+
+[Editor follow-up checks](tests/editor-followup.test.mjs) · [Map checks](tests/editor-map.test.mjs) · [Triggered door checks](tests/reciprocal-door-unit.test.mjs)
+
+## Room editor unit run (R63–R66)
+
+**December 10, 2026.** The build passed and the full unit suite passed 197 checks with zero failures or skips. The eight editor checks cover U13.1 draft copy, object identity, creation and removal, U13.2 fitted canvas coordinates, pointer snapping and cancellation, and U13.4 JSON fidelity and malformed input.
+
+A regression check reproduced a selection click committing a geometry edit. In an edge doorway, that could recalculate the associated entry pose without a drag. The map now commits only changed geometry, restores the draft after a cancelled preview, and gives the canvas focus so Escape can cancel a gesture. The targeted checks and full suite passed after the fix. The first ordinary Node runner hit a sandbox child-process restriction. The completed run used the repository's in-process test isolation setting.
+
+[Draft data checks](tests/editor-data.test.mjs) · [Map checks](tests/editor-map.test.mjs)
+
 ## Reciprocal door teamwork unit run (R61–R62)
 
 The component stage found that history snapshot copying omitted trigger latch IDs. After adding an immutable copy in history.ts, the build and full unit suite passed again with 189 passed, 0 failed and 0 skipped.

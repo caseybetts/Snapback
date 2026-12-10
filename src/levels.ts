@@ -231,7 +231,6 @@ function parseRoom(raw: unknown, roomId: string, hz: number): RoomDefinition {
     "relays", "Each relay requires a dedicated door.");
   for (const [index, trigger] of doorTriggers.entries()) {
     const field = `doorTriggers.${index}.doorId`;
-    requireValue(plates.some(plate => plate.doorId === trigger.doorId), field, "Triggered door requires at least one linked plate.");
     requireValue(!relays.some(relay => relay.doorId === trigger.doorId), field, "Triggered door cannot also be controlled by a relay.");
   }
   const bridges = Object.freeze((room.bridges === undefined ? [] : array(room.bridges, "bridges"))

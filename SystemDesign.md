@@ -6,6 +6,8 @@
 
 **V-model stage:** System and architectural design, paired with system verification and subsystem integration planning
 
+Section 14 covers the room editor design for R63–R66.
+
 ## 1. Player experience and system boundary
 
 Snapback is a single-player, top-down puzzle game. The player moves a small avatar through an enclosed room, uses the room's time machine to create cooperating versions of themselves, and escapes through the exit. Each rewind commits the player's actions to history. A later version can change the room as long as every earlier version can still carry out its recorded actions and follow its exact route.
@@ -353,3 +355,55 @@ Record short briefs beside both room sources when implementation begins. Preserv
 |---|---|---|
 | S36 | R61, R11, R16, R19, R21, R24 | Show initially open B, trigger it from either avatar role, release and reenter the trigger, and operate its plate. Check simultaneous trigger and plate contact, doorway occupancy, contradictory replay attribution, signed-time rewind before/at/after activation, failed rewind and reset. |
 | S37 | R62, R61, R04, R43 | Launch both rooms from Levels in the chosen order. Complete each solo preparation and one-rewind cooperative route. Omitting help must break the replay at B. In Hold That Thought, leaving before the replay reaches B fails and leaving after it clears succeeds. Check diagonal bypasses and return routes. Human playtests assess comprehension and faster repetition. |
+
+## 14. Room editor design (R63–R66)
+
+Automated verification passed. Human usability playtesting remains pending. [System results](SystemTesting.md#room-editor-system-verification-r63r66-s38s40)
+
+### 14.1 Author and inspect a draft
+
+Provide a separate desktop browser editor served by the local Snapback build. Start from a minimal playable room with bounds, edge openings, and an avatar machine, or copy an assembled campaign room. The copy starts with the walls and openings seen in the game. The editor owns its copy and makes no campaign writes. JSON is the handoff for integrating a room into source and placing it in the campaign.
+
+Use a top-down map with an object palette, selectable shapes, and a property inspector. Create rectangular objects by dragging, move selected objects, and resize rectangles with handles. Place and move point objects with a pointer. Provide direct selection from an object list when shapes overlap. Display coordinates and dimensions in tiles. Snap pointer edits to a quarter tile and allow finer precise values in the inspector. Support every currently authored room object kind, including edge openings, triggers, and platform and portal endpoints. The inspector edits room identity and metadata, geometry, and object properties such as rewind duration and door links. Required room features can be repositioned or resized as applicable. Removal is available for optional objects. Generated boundary walls are reflected in the map.
+
+Refresh the map during pointer edits and as valid numeric or property input changes. Use field-level feedback for incomplete or malformed input. Show structurally valid draft geometry even if a gameplay constraint fails, such as a plate pointing to a deleted door. Identify the affected field or object and block Play until the game validator accepts the draft.
+
+### 14.2 Playtest and file exchange
+
+Play starts a fresh isolated session of the validated current draft using the existing engine, runtime controls, and presentation. Restart begins another attempt in the same room. A win ends the playtest. The author can return to the editor at any time and resume with the same draft and selection. Playtests have no effect on campaign saves, unlocks, or selection.
+
+Download an editable, versioned JSON file that captures one complete room, including exact authored geometry, IDs, links, and explicit edge openings. Allow downloading and reopening a structurally sound draft with outstanding gameplay validation errors. Reopening malformed or unsupported files reports the problem and retains the current draft. Creating or loading a replacement draft asks before discarding unexported edits.
+
+### 14.3 Planned system verification
+
+| ID | Requirements | Observable scenario |
+|---|---|---|
+| S38 | R63, R64 | Start a new room and copy a campaign room. Draw, move, and resize a wall, place and move a cell, and select overlapping objects from the list. Change geometry and a linked object's settings in the inspector. Confirm partial input is recoverable and a broken link is visible while the map stays editable. |
+| S39 | R65, R64 | Fix the broken link and play the edited room. Confirm the changed wall blocks movement and the edited control operates its target using real game rules. Restart, exit successfully, and return to the original draft and selection. Verify campaign progress and active room are preserved. |
+| S40 | R66, R63, R64 | Export a draft containing explicit edge doorways, precise geometry, and linked objects. Open it in a fresh editor and compare properties and playable behavior. Reopen a structurally valid draft with a broken link. Attempt a malformed and an unsupported-version import and confirm the active draft is preserved. |
+
+## 15. Room editor follow-up design (R67–R70)
+
+Automated verification passed. Human playtesting remains pending. [System results](SystemTesting.md#room-editor-follow-up-system-verification-r67r70-s41s43)
+
+### 15.1 Map tools and closing doors
+
+Offer a compact bank of labeled buttons for Select and move, Wall, Door, Plate, and Portable cell. Keep the full Map tool dropdown, including the Closing door tool. The buttons and dropdown show the same active tool and work with keyboard focus. Let the buttons wrap within the map toolbar.
+
+To create a closing door, draw the doorway, then draw its trigger on the far side of the intended route. Show the unfinished doorway and prompt for the trigger. Escape, a tool change, or a completed draft replacement cancels unfinished placement. Once both shapes are placed, commit them together and select the door. Both remain editable in the map and inspector. Warn through draft validation about invalid geometry or links.
+
+A closing door starts open. When a live or replay avatar reaches the authored trigger, the existing latch commands closure. Existing doorway safety keeps it open while occupied and closes it once clear. The trigger's placement defines the route that trips it. A door with no linked return plate stays closed for that branch once latched. An optional linked plate retains the existing reopen behavior. Rewind restores the latch at the destination and reconciles avatar occupancy. Restart begins with the latch clear. Existing rooms keep their authored trigger and plate behavior. Closing doors travel through JSON as the existing door and trigger records.
+
+### 15.2 History and duplication
+
+Provide Undo and Redo buttons with disabled states and support Ctrl+Z, Ctrl+Shift+Z, and Ctrl+Y in the editor. Keep the latest 20 committed draft edits. A drag, a completed inspector editing session, removal, completed closing-door placement, and paste each count as one action. Restore the exact draft and the corresponding selection when stepping through history. A new committed edit after Undo clears Redo. A new, copied, or imported room starts its own history. Play and Back, and downloading, preserve history. Dirty state continues to compare the current draft with the last saved or opened snapshot.
+
+Ctrl+C copies the selected repeatable map object and Ctrl+V inserts a copy with new IDs and selects it. A copied closing door carries its trigger, whose target becomes the new door. Independent linked objects keep their existing target IDs. Preserve shape and settings, and translate geometry and absolute child points by a quarter tile in each axis. Start down and right, then try the other diagonal directions in a fixed order if the result would exceed room bounds. If none fit, report that placement could not fit. Keep gameplay diagnostics available for invalid pasted placements. Use editor-local copy state scoped to the current draft. Text fields retain browser text editing shortcuts and playtest input retains its normal behavior.
+
+### 15.3 Planned system verification
+
+| ID | Requirements | Observable scenario |
+|---|---|---|
+| S41 | R67 | Select common tools by button and a less common tool in the dropdown. Check mutual selection feedback, creation, and return to Select and move using both mouse and keyboard. |
+| S42 | R68, R24, R61, R65–R66 | Draw a door and far-side trigger without a plate, export and reopen the draft, then play through it. Observe an initially open door, safe closure after crossing, blocked return, rewind restoration, and restart. Repeat with a return plate and check that an existing triggered room still plays. |
+| S43 | R69–R70, R63–R66 | Undo and redo at least three mixed edits. Verify branching, selection and save-state behavior. Copy and paste a regular object and a closing door. Check offset, fresh IDs, paired trigger target, one-step undo, text shortcut behavior, and a new history after draft replacement. |

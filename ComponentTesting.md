@@ -1,5 +1,21 @@
 # Snapback component testing report
 
+## Room editor follow-up component run (R67–R70)
+
+After the passing unit suite, the full component suite passed **74 checks with zero failures or skips**. The five focused checks exercised map placement and cancellation, map and inspector data edits, and copying, exporting, reopening, and launching a linked door and trigger. The session check verified occupied closure deferral, closure after clearance, rewind, and restart.
+
+The fixture now disposes map listeners before restoring the mock browser window. The runtime fixture uses a clear trigger location, completes the entry animation before stepping, and accounts for trigger activation when the authored entry overlaps it. The focused and full runs passed after the fixture corrections. Browser verification covers the editor's history controls, dirty state, and keyboard shortcuts.
+
+[Editor follow-up component checks](component-tests/editor-followup.component.mjs)
+
+## Room editor component run (R63–R66)
+
+**December 10, 2026.** Following the passing unit suite, the full component suite passed 69 checks with zero failures or skips. I36–I38 exercised shared draft geometry and diagnostics, the validated draft's fixed-point geometry and restart behavior in a fresh session, and JSON preservation of authored coordinates, links, optional settings, and explicit openings.
+
+The first I37 fixture compared the draft wall against a generated boundary wall. The revised fixture checks the authored wall by ID, compares scaled runtime coordinates, and completes the entry animation before stepping. The editor component checks passed 3/3 on retest, followed by the full suite. Browser lifecycle and campaign isolation are checked at the system level.
+
+[Editor component checks](component-tests/editor.component.mjs)
+
 ## Reciprocal door component run (R61–R62)
 
 **Run date** December 9, 2026

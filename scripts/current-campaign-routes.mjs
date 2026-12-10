@@ -7,7 +7,7 @@ import { runThirdBridgeRoute } from "./third-bridge-route.mjs";
 import { runPitCrossingRoute, runPlatePoweredPitRoute } from "./pit-campaign-routes.mjs";
 import { runMachineAccessRoute } from "./machine-access-routes.mjs";
 import { runPassingPlace, runLeaveMeALane } from "./bridge-planning-routes.mjs";
-import { runReciprocalDoorRoute } from "./reciprocal-door-routes.mjs";
+import { runRaceYouThereRoute, runReciprocalDoorRoute } from "./reciprocal-door-routes.mjs";
 const directions = { E:"east", W:"west", N:"north", S:"south", I:"idle" };
 const live = session => session.readView().avatars.find(avatar => avatar.role === "live");
 
@@ -49,6 +49,7 @@ export function runCurrentRoute(session, observe = () => {}) {
   if(id === "passing-place") return runPassingPlace(session, observe);
   if(id === "leave-me-a-lane") return runLeaveMeALane(session, observe);
   if(id === "after-you" || id === "hold-that-thought") return runReciprocalDoorRoute(session, observe);
+  if(id === "race-you-there") return runRaceYouThereRoute(session, observe);
   if(id === "long-way-round" || id === "someone-already-did-that") return runMachineAccessRoute(session, observe);
   const { frames, start }=baselineTrajectory(id);
   const scale=session.readView().room.coordinateScale;

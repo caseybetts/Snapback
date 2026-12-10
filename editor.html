@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Room editor · Snapback</title>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./editor.css">
+  <script type="module" src="./js/editor.js"></script>
+</head>
+<body>
+  <main class="editor-shell">
+    <header class="editor-header">
+      <div class="editor-brand"><span class="brand-mark" aria-hidden="true"><span></span></span><h1>Room editor</h1></div>
+      <div class="editor-actions" id="draft-actions">
+        <button id="undo-draft" type="button" title="Ctrl+Z" disabled>Undo</button>
+        <button id="redo-draft" type="button" title="Ctrl+Shift+Z or Ctrl+Y" disabled>Redo</button>
+        <button id="new-draft">New room</button>
+        <button id="open-draft">Open JSON</button>
+        <input id="draft-file" type="file" accept=".json,application/json" hidden>
+        <button id="download-draft">Download JSON</button>
+        <button id="play-draft" class="primary">Play from start</button>
+      </div>
+      <button id="back-to-edit" class="primary" hidden>Back to edit</button>
+    </header>
+    <section id="edit-view" class="editor-workspace" aria-label="Edit draft">
+      <aside class="editor-sidebar editor-panel">
+        <label class="editor-label" for="campaign-room">Copy a campaign room</label>
+        <div class="editor-copy"><select id="campaign-room"></select><button id="copy-room">Copy</button></div>
+        <h2>Objects</h2>
+        <div id="object-list" class="editor-objects" aria-label="Draft objects"></div>
+      </aside>
+      <div class="editor-center">
+        <div class="editor-panel editor-map-panel">
+          <div class="editor-map-header">
+            <h2 id="draft-title">New room</h2>
+            <div class="editor-tools">
+              <label class="editor-label" for="map-tool">Map tool</label>
+              <select id="map-tool"><option value="">Select and move</option></select>
+            </div>
+          </div>
+          <div id="quick-tools" class="editor-quick-tools" role="group" aria-label="Common map tools"></div>
+          <canvas id="editor-map" aria-label="Top-down draft map" tabindex="0"></canvas>
+          <p id="map-help" class="editor-help">Drag objects to move them. Drag a corner handle to resize.</p>
+        </div>
+        <section class="editor-panel editor-validation" aria-labelledby="validation-title">
+          <h2 id="validation-title">Draft validation</h2>
+          <ul id="draft-diagnostics" aria-live="polite"></ul>
+          <p id="file-status" role="status"></p>
+        </section>
+      </div>
+      <aside class="editor-panel editor-inspector">
+        <h2>Inspector</h2>
+        <p id="selection-name" class="editor-help"></p>
+        <div id="object-fields"></div>
+        <button id="remove-object" class="editor-remove" hidden>Remove object</button>
+      </aside>
+    </section>
+    <section id="play-view" aria-label="Playtest draft" hidden>
+      <div class="layout">
+        <section class="play" aria-labelledby="room-title">
+          <header class="room-bar">
+            <h2 id="room-title">Playtest</h2>
+            <div class="room-actions"><p id="room-clock" class="room-clock" aria-label="Room time">00:00</p>
+              <p id="game-status" class="status" role="status"></p></div>
+          </header>
+          <div class="arena"><canvas id="room-canvas" aria-label="Top-down puzzle room" tabindex="0"></canvas></div>
+          <div class="controls" aria-label="Keyboard controls">
+            <span><kbd>↑</kbd> <kbd>←</kbd> <kbd>↓</kbd> <kbd>→</kbd> or <kbd>WASD</kbd> Move</span>
+            <span><kbd>Space</kbd> Interact</span><span><kbd>R</kbd> Restart</span>
+          </div>
+        </section>
+        <aside class="panel" id="game-hud" aria-label="Time machine and room instructions">
+          <h2>Time machine</h2>
+          <p id="machine-ready" class="machine-ready"></p>
+          <p id="carry-indicator" class="carry-indicator" hidden aria-live="polite"></p>
+          <dl class="readouts">
+            <div><dt>Rewind by</dt><dd id="rewind-duration">—</dd></div>
+            <div><dt>Replays in room</dt><dd id="replay-count">0</dd></div>
+            <div id="countdown-row" hidden><dt>Original enters in</dt><dd id="countdown">—</dd></div>
+          </dl>
+          <p id="room-hint" class="hint"></p>
+          <p id="status-detail" class="detail" role="status" hidden></p>
+        </aside>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

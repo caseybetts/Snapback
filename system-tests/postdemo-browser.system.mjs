@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
@@ -133,11 +133,12 @@ const directions = {
   E: ["ArrowRight", "ArrowRight", 39], W: ["ArrowLeft", "ArrowLeft", 37],
   N: ["ArrowUp", "ArrowUp", 38], S: ["ArrowDown", "ArrowDown", 40],
   Space: ["Space", " ", 32], Restart: ["KeyR", "r", 82],
+  Escape: ["Escape", "Escape", 27],
 };
 
-test("S20–S35 Chromium campaign, clock, pits, platforms, object portal, touch and persistence", { timeout: 300000 }, async t => {
+async function runBrowserScenario(t, scenario) {
   assert.ok(browserPath, "Set SNAPBACK_CHROMIUM_PATH to a Chromium executable");
-  const filenames = ["index.html", "styles.css", "assets/lab-floor.png",
+  const filenames = ["index.html", "editor.html", "editor.css", "styles.css", "assets/lab-floor.png",
     ...(await readdir(new URL("js/", dist), { recursive: true }))
       .filter(name => name.endsWith(".js")).map(name => `js/${name.replaceAll("\\", "/")}`)];
   const files = new Set(filenames);
@@ -194,7 +195,7 @@ test("S20–S35 Chromium campaign, clock, pits, platforms, object portal, touch 
   let sessionId;
   const send = (method, params) => cdp.send(method, params, sessionId);
   const evaluate = async expression => {
-    const result = await send("Runtime.evaluate", { expression, returnByValue: true });
+    const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
     assert.equal(result.exceptionDetails, undefined, JSON.stringify(result.exceptionDetails));
     return result.result.value;
   };
@@ -296,7 +297,9 @@ test("S20–S35 Chromium campaign, clock, pits, platforms, object portal, touch 
   };
 
   const checkpoint = () => evaluate('JSON.parse(localStorage.getItem('+JSON.stringify(checkpointKey)+'))');
+  const livePosition=()=>evaluate('window.testCanvasTextMetrics.find(entry=>entry.text==="LIVE")');
   const setCheckpoint = value => evaluate('localStorage.setItem('+JSON.stringify(checkpointKey)+','+JSON.stringify(value)+')');
+  if (scenario === "campaign") {
   const pack=loadLevelPack(levelAsset).value;
   const reciprocalOrder = pack.rooms.map(room => room.id);
   const afterYouPosition = reciprocalOrder.indexOf("after-you");
@@ -484,7 +487,6 @@ test("S20–S35 Chromium campaign, clock, pits, platforms, object portal, touch 
   assert.deepEqual(await checkpoint(), progress("object-time-machine"), "legacy checkpoint migrates without inferred clears");
   // Check default WASD plus arrows through real browser input.
   const rawKey=async(code,value,keyCode,down)=>send("Input.dispatchKeyEvent",{type:down?"rawKeyDown":"keyUp",code,key:value,windowsVirtualKeyCode:keyCode});
-  const livePosition=()=>evaluate('window.testCanvasTextMetrics.find(entry=>entry.text==="LIVE")');
   const start=await livePosition();
   await rawKey("KeyD","d",68,true);await frame(1);await rawKey("KeyD","d",68,false);
   const east=await livePosition();assert.ok(east.screenX>start.screenX);
@@ -621,4 +623,352 @@ test("S20–S35 Chromium campaign, clock, pits, platforms, object portal, touch 
   assert.match(startupError?.details, /crossing \/ plates\.0\.doorId/);
   t.diagnostic("Chrome touch emulation covers portrait, landscape, multi-touch, cancel/release and restart. Physical iOS Safari and Android devices remain a human playtest check.");
   await cdp.send("Browser.close").catch(()=>{});
-});
+  return;
+  }
+
+  // S38–S40: authoring workflow in the trusted browser. Pointer events go
+  // through Chromium's input dispatcher; file input is fed serialized JSON.
+  await setCheckpoint(JSON.stringify({ activeRoomId: "return-route", clearedRoomIds: ["crossing"] }));
+  await send("Page.navigate", {url:new URL("editor.html", url).href});
+  for (let poll=0; poll<100; poll++) {
+    if (await evaluate('!!document.querySelector("#object-list button")').catch(()=>false)) break;
+    await new Promise(resolve=>setTimeout(resolve,20));
+  }
+  assert.equal(await evaluate('document.title'),"Room editor · Snapback");
+  await click("#copy-room");
+  assert.equal(await evaluate('document.getElementById("draft-title").textContent'), "The Crossing");
+  await click("#new-draft");
+  assert.equal(await evaluate('document.getElementById("draft-title").textContent'), "New Room");
+  const editorState = () => evaluate(`(() => ({
+    selected: document.getElementById("selection-name").textContent,
+    objects: [...document.querySelectorAll("#object-list button")].map(b => b.textContent),
+    diagnostics: document.getElementById("draft-diagnostics").textContent,
+    valid: document.getElementById("draft-diagnostics").dataset.valid,
+    playDisabled: document.getElementById("play-draft").disabled,
+    editHidden: document.getElementById("edit-view").hidden,
+    playHidden: document.getElementById("play-view").hidden,
+  }))()`);
+  const editorCanvasPoint = async (x, y) => evaluate(`(() => {
+    const c = document.getElementById("editor-map"), r = c.getBoundingClientRect();
+    const scale = Math.min((r.width - 64) / 5120, (r.height - 64) / 3072);
+    return {x:r.left+(r.width-5120*scale)/2+${x}*256*scale,
+      y:r.top+(r.height-3072*scale)/2+${y}*256*scale};
+  })()`);
+  const editorDrag = async (a, b) => {
+    const from = await editorCanvasPoint(...a), to = await editorCanvasPoint(...b);
+    await send("Input.dispatchMouseEvent", {type:"mouseMoved", ...from});
+    await send("Input.dispatchMouseEvent", {type:"mousePressed", ...from, button:"left", clickCount:1});
+    await send("Input.dispatchMouseEvent", {type:"mouseMoved", ...to, button:"left", buttons:1});
+    await send("Input.dispatchMouseEvent", {type:"mouseReleased", ...to, button:"left", clickCount:1});
+  };
+  const editorChooseTool = async collection => evaluate(`(() => {
+    const s=document.getElementById("map-tool"); s.value=${JSON.stringify(collection)};
+    s.dispatchEvent(new Event("change",{bubbles:true}));
+  })()`);
+  const editorObjects = async () => evaluate('[...document.querySelectorAll("#object-list button")].map(b=>({text:b.textContent,key:b.dataset.objectKey}))');
+  const clickEditorObject = key => evaluate(`[...document.querySelectorAll("#object-list button")].find(b=>b.dataset.objectKey===${JSON.stringify(key)})?.click()`);
+  if (scenario === "editor-followup") {
+    const quickToolSelector = async label => {
+      const index = await evaluate(`[...document.querySelectorAll("#quick-tools button")].findIndex(b=>b.textContent===${JSON.stringify(label)})`);
+      assert.ok(index >= 0, `quick tool ${label} is present`);
+      return `#quick-tools button:nth-child(${index + 1})`;
+    };
+    const chooseQuickTool = async label => click(await quickToolSelector(label));
+    const ctrlKey = async keyName => {
+      const keyCode = keyName.toUpperCase().charCodeAt(0);
+      await send("Input.dispatchKeyEvent", {type:"keyDown", key:keyName, code:`Key${keyName.toUpperCase()}`, windowsVirtualKeyCode:keyCode, modifiers:2});
+      await send("Input.dispatchKeyEvent", {type:"keyUp", key:keyName, code:`Key${keyName.toUpperCase()}`, windowsVirtualKeyCode:keyCode, modifiers:2});
+    };
+    const changeField = async (name, value) => evaluate(`(() => {const i=document.querySelector('#object-fields [data-field=${JSON.stringify(name)}]');i.focus();i.value=${JSON.stringify(String(value))};i.dispatchEvent(new Event("input",{bubbles:true}));i.blur();})()`);
+    const toolState = () => evaluate(`(() => ({select:[...document.querySelectorAll("#quick-tools button")].find(b=>b.textContent==="Select and move")?.getAttribute("aria-pressed"), walls:[...document.querySelectorAll("#quick-tools button")].find(b=>b.textContent==="Wall")?.getAttribute("aria-pressed"), tool:document.getElementById("map-tool").value}))()`);
+
+    // S41: use the common-tool bank and the dropdown, then return to selection.
+    await chooseQuickTool("Wall");
+    assert.equal((await toolState()).walls,"true");
+    await editorDrag([3,5.5],[4,6.5]);
+    let objects = await editorObjects();
+    let wall = objects.find(item=>item.key.startsWith("walls:"));
+    assert.ok(wall,"the selected quick tool creates a wall on the map");
+    await editorChooseTool("pits");
+    assert.equal((await toolState()).tool,"pits","a less common tool remains available in the dropdown");
+    const selectionButton = await quickToolSelector("Select and move");
+    await evaluate(`document.querySelector(${JSON.stringify(selectionButton)}).focus()`);
+    await key("Space",true); await key("Space",false);
+    assert.equal((await toolState()).select,"true");
+    assert.equal((await toolState()).tool,"");
+
+    // S42: place a closing door as its paired door and trigger, with no plate.
+    await editorChooseTool("closingDoor");
+    await editorDrag([6,3],[7,5]);
+    assert.match(await evaluate('document.getElementById("map-help").textContent'),/trigger on the far side/);
+    await editorDrag([8,3],[9,5]);
+    objects=await editorObjects();
+    const closingDoor=objects.find(item=>item.key.startsWith("doors:"));
+    const trigger=objects.find(item=>item.key.startsWith("doorTriggers:"));
+    assert.ok(closingDoor && trigger,"the second placement completes a door and trigger without a plate");
+    assert.equal((await editorState()).valid,"true",(await editorState()).diagnostics);
+    await clickEditorObject(closingDoor.key);
+    assert.equal(await evaluate('document.querySelector("#object-fields [data-field=\\"initialOpen\\"]")?.checked'),true,"closing door starts open");
+    const draftFolder=join(profile,"drafts-followup"); await mkdir(draftFolder);
+    await cdp.send("Browser.setDownloadBehavior",{behavior:"allow",downloadPath:draftFolder});
+    await click("#download-draft");
+    const exportedPath=join(draftFolder,"new-room.json");
+    let exportedJson;
+    for(let poll=0;poll<100&&exportedJson===undefined;poll++){
+      exportedJson=await readFile(exportedPath,"utf8").catch(error=>{if(error.code!=="ENOENT")throw error;});
+      if(exportedJson===undefined) await new Promise(resolve=>setTimeout(resolve,20));
+    }
+    assert.ok(exportedJson,"plate-free closing door draft downloads as JSON");
+    const exported=JSON.parse(exportedJson);
+    const exportedDoor=exported.room.doors.find(item=>item.id===JSON.parse(closingDoor.key.slice("doors:".length)));
+    const exportedTrigger=exported.room.doorTriggers.find(item=>item.id===JSON.parse(trigger.key.slice("doorTriggers:".length)));
+    assert.equal(exportedDoor.initialOpen,true);
+    assert.equal(exportedTrigger.doorId,exportedDoor.id);
+    const pageBeforeReopen=await evaluate("window.testPageTag");
+    await send("Page.reload",{ignoreCache:true});
+    for(let poll=0;poll<100;poll++){
+      if(await evaluate(`window.testPageTag !== ${JSON.stringify(pageBeforeReopen)} && !!document.querySelector("#object-list button")`).catch(()=>false)) break;
+      await new Promise(resolve=>setTimeout(resolve,20));
+    }
+    const {result:fileNode}=await send("Runtime.evaluate",{expression:'document.getElementById("draft-file")'});
+    await send("DOM.setFileInputFiles",{files:[exportedPath],objectId:fileNode.objectId});
+    for(let poll=0;poll<100;poll++){
+      if(/Opened new-room/.test(await evaluate('document.getElementById("file-status").textContent'))) break;
+      await new Promise(resolve=>setTimeout(resolve,20));
+    }
+    assert.match(await evaluate('document.getElementById("file-status").textContent'),/Opened new-room/);
+    assert.equal((await editorState()).valid,"true","JSON reopens as a valid plate-free door draft");
+    assert.equal(await evaluate('document.getElementById("undo-draft").disabled'),true,"import starts fresh history");
+    await click("#play-draft");
+    assert.equal((await editorState()).editHidden,true);
+    await waitPlaying("New Room");
+    const startX=(await livePosition()).screenX;
+    await move("E",110);
+    const beyondClosingDoor=await livePosition();
+    assert.ok(beyondClosingDoor.screenX>startX);
+    assert.ok((await labels()).includes("CLOSED · LATCHED"),"crossing trips the plate-free door");
+    await move("W",30);
+    const blocked=(await livePosition()).screenX;
+    assert.ok(blocked<beyondClosingDoor.screenX);
+    await move("W",12);
+    assert.equal((await livePosition()).screenX,blocked,"the closed door blocks the return path");
+    await move("S",85); await move("W",75);
+    await move("I",1,true);
+    assert.equal((await hud()).replays,"1","the draft can rewind after the closing-door route");
+    assert.ok((await labels()).includes("OPEN · WAITING"),"rewinding past the trigger restores the open door");
+    await key("Restart",true); await frame(1); await key("Restart",false);
+    assert.equal((await hud()).clock,"00:00","restart clears the closing-door run");
+    await waitPlaying("New Room");
+    assert.ok((await labels()).includes("OPEN · WAITING"),"restart clears the latch");
+    await click("#back-to-edit");
+    assert.equal((await editorState()).playHidden,true,"the reopened door draft can enter Play and return to editing");
+
+    // S43: mixed map and inspector edits survive undo/redo with selection.
+    const priorWalls=(await editorObjects()).filter(item=>item.key.startsWith("walls:")).map(item=>item.key);
+    await editorChooseTool("walls"); await editorDrag([11,3],[12,4]);
+    objects=await editorObjects();
+    const historyWall=objects.find(item=>item.key.startsWith("walls:")&&!priorWalls.includes(item.key));
+    await clickEditorObject(historyWall.key);
+    await changeField("rect.left",11.25);
+    const hasUnsavedChanges = () => evaluate('!window.dispatchEvent(new Event("beforeunload",{cancelable:true}))');
+    assert.equal(await hasUnsavedChanges(),true,"edited draft triggers the unsaved-changes guard");
+    await click("#undo-draft");
+    assert.equal(await evaluate('document.querySelector("#object-fields [data-field=\\"rect.left\\"]")?.value'),"11","undo restores inspector geometry");
+    assert.match((await editorState()).selected,/Wall/);
+    await click("#undo-draft");
+    assert.ok(!(await editorObjects()).some(item=>item.key===historyWall.key),"a second Undo removes the map placement");
+    assert.equal(await evaluate('document.getElementById("undo-draft").disabled'),true,"history stops at the imported draft");
+    assert.equal(await hasUnsavedChanges(),false,"undo to the imported snapshot clears the unsaved-changes guard");
+    await click("#redo-draft");
+    assert.ok((await editorObjects()).some(item=>item.key===historyWall.key),"Redo restores the map placement");
+    await click("#redo-draft");
+    assert.equal(await evaluate('document.querySelector("#object-fields [data-field=\\"rect.left\\"]")?.value'),"11.25","redo restores the committed inspector edit");
+    await clickEditorObject(historyWall.key);
+    const beforeCount=(await editorObjects()).length;
+    await ctrlKey("c"); await ctrlKey("v");
+    objects=await editorObjects();
+    assert.equal(objects.length,beforeCount+1,"Ctrl+C and Ctrl+V duplicate the selected wall");
+    const pastedWall=objects.find(item=>item.key.startsWith("walls:")&&item.key!==historyWall.key);
+    assert.ok(pastedWall);
+    assert.match((await editorState()).selected,/Wall/);
+    assert.equal(await evaluate('Number(document.querySelector("#object-fields [data-field=\\"rect.left\\"]")?.value)'),11.5,"the inspected duplicate is offset by a quarter tile");
+    await changeField("rect.left",11.75);
+    await chooseQuickTool("Plate"); await editorDrag([15,3],[16,4]);
+    assert.ok((await editorObjects()).some(item=>item.key.startsWith("plates:")),"a further map edit follows the inspector edit");
+    await click("#undo-draft");
+    assert.equal((await editorObjects()).filter(item=>item.key.startsWith("plates:")).length,0,"first Undo removes the later map placement");
+    await click("#undo-draft");
+    assert.equal(Number(await evaluate('document.querySelector("#object-fields [data-field=\\"rect.left\\"]")?.value')),11.5,"second Undo restores the inspected geometry");
+    await click("#undo-draft");
+    assert.equal((await editorObjects()).length,beforeCount,"third Undo removes the pasted item");
+    await click("#redo-draft");
+    assert.equal((await editorObjects()).length,beforeCount+1);
+    await click("#redo-draft");
+    assert.equal(Number(await evaluate('document.querySelector("#object-fields [data-field=\\"rect.left\\"]")?.value')),11.75);
+    await click("#redo-draft");
+    assert.equal((await editorObjects()).filter(item=>item.key.startsWith("plates:")).length,1);
+
+    // Copying a door includes its trigger and remaps the trigger to the new door.
+    const sourceDoor=(await editorObjects()).find(item=>item.key.startsWith("doors:"));
+    await clickEditorObject(sourceDoor.key); await ctrlKey("c"); await ctrlKey("v");
+    objects=await editorObjects();
+    const doors=objects.filter(item=>item.key.startsWith("doors:"));
+    const triggers=objects.filter(item=>item.key.startsWith("doorTriggers:"));
+    assert.equal(doors.length,2); assert.equal(triggers.length,2);
+    const copiedDoor=doors.find(item=>item.key!==sourceDoor.key);
+    const copiedTrigger=triggers.find(item=>item.key!==trigger.key);
+    await clickEditorObject(copiedTrigger.key);
+    const copiedId=JSON.parse(copiedDoor.key.slice("doors:".length));
+    assert.equal(await evaluate(`(() => {const s=document.querySelector('#object-fields [data-field="doorId"]');return s?.value})()`),copiedId,"inspecting the copied trigger shows its remapped door link");
+    await click("#undo-draft");
+    assert.equal((await editorObjects()).filter(item=>item.key.startsWith("doors:")).length,1,"one Undo removes the copied door and paired trigger");
+    assert.equal((await editorObjects()).filter(item=>item.key.startsWith("doorTriggers:")).length,1);
+    await clickEditorObject(historyWall.key);
+    const objectsBeforeTextPaste=(await editorObjects()).length;
+    await evaluate(`document.querySelector('#object-fields [data-field="rect.left"]').focus()`);
+    await ctrlKey("v");
+    assert.equal((await editorObjects()).length,objectsBeforeTextPaste,"text-field shortcuts bypass the object clipboard");
+    await changeField("rect.left",11.375);
+    assert.equal(await evaluate('document.getElementById("redo-draft").disabled'),true,"a new edit drops the redo branch");
+    for(let index=0;index<21;index++) await changeField("rect.left",index%2===0?11.5:11.375);
+    for(let index=0;index<20;index++) await click("#undo-draft");
+    assert.equal(await evaluate('document.getElementById("undo-draft").disabled'),true,"history retains the latest twenty commits");
+    assert.equal(await evaluate(`document.querySelector('#object-fields [data-field="rect.left"]').value`),"11.5");
+    await cdp.send("Browser.close").catch(()=>{});
+    return;
+  }
+  await editorChooseTool("walls");
+  await editorDrag([6,5],[9,6]);
+  let editorObjectsNow = await editorObjects();
+  const newWall = editorObjectsNow.find(item => item.key.startsWith("walls:"));
+  assert.ok(newWall, "pointer drag creates a wall");
+  await clickEditorObject(newWall.key);
+  await editorDrag([6.5,5.5],[6.75,5.75]);
+  assert.equal(await evaluate('document.querySelector("#object-fields [data-field=\\"rect.left\\"]")?.value'),"6.25","pointer moves the wall in quarter-tile steps");
+  await editorDrag([9.25,6.25],[9.75,6.75]);
+  assert.equal(await evaluate('document.querySelector("#object-fields [data-field=\\"rect.right\\"]")?.value'),"9.75","pointer resizes the wall from its handle");
+  await evaluate(`(() => {const i=document.querySelector('#object-fields [data-field="rect.left"]');i.value="6.5";i.dispatchEvent(new Event("input",{bubbles:true}));})()`);
+  assert.equal(await evaluate('document.querySelector("#object-fields [data-field=\\"rect.left\\"]")?.value'),"6.5");
+  await evaluate(`(() => {const i=document.querySelector('#object-fields [data-field="rect.left"]');i.focus();i.value="";i.dispatchEvent(new Event("input",{bubbles:true}));})()`);
+  assert.equal((await editorState()).valid,"false","incomplete numeric input has field-level validation");
+  await key("Escape",true); await key("Escape",false);
+  assert.equal((await editorState()).valid,"true","Escape restores the last complete value");
+  await editorChooseTool("cells");
+  const cellPoint = await editorCanvasPoint(7.5,5.5);
+  await send("Input.dispatchMouseEvent",{type:"mousePressed",...cellPoint,button:"left",clickCount:1});
+  await send("Input.dispatchMouseEvent",{type:"mouseReleased",...cellPoint,button:"left",clickCount:1});
+  editorObjectsNow=await editorObjects();
+  const cell=editorObjectsNow.find(item=>item.key.startsWith("cells:"));
+  assert.ok(cell,"point tool places a portable cell");
+  await clickEditorObject(cell.key);
+  assert.match((await editorState()).selected,/Portable cell/);
+  await clickEditorObject(newWall.key);
+  assert.match((await editorState()).selected,/Wall/);
+  await editorDrag([7.5,5.5],[7.5,7.5]);
+  assert.equal(await evaluate(`document.querySelector('#object-fields [data-field="initialPosition.y"]')?.value`), "7.5");
+  // Delete a linked door to leave an editable, visibly invalid draft.
+  await editorChooseTool("doors"); await editorDrag([14,3],[16,4]);
+  editorObjectsNow=await editorObjects();
+  const door=editorObjectsNow.find(item=>item.key.startsWith("doors:"));
+  await editorChooseTool("doors"); await editorDrag([11,8],[11.5,9]);
+  const replacementDoor=(await editorObjects()).find(item=>item.key.startsWith("doors:") && item.key!==door.key);
+  await editorChooseTool("plates"); await editorDrag([10,8],[11,9]);
+  editorObjectsNow=await editorObjects();
+  const plate=editorObjectsNow.find(item=>item.key.startsWith("plates:"));
+  assert.ok(door && plate,"door and plate can be created by pointer");
+  await clickEditorObject(plate.key);
+  const doorId = JSON.parse(door.key.slice("doors:".length));
+  await evaluate(`(() => {const s=document.querySelector('#object-fields [data-field="doorId"]');s.value=${JSON.stringify(doorId)};s.dispatchEvent(new Event("input",{bubbles:true}));})()`);
+  await clickEditorObject(door.key);
+  await click("#remove-object");
+  assert.equal((await editorState()).valid,"false","deleted link is reported while draft geometry remains editable");
+  assert.equal((await editorState()).playDisabled,true,"invalid gameplay link blocks Play");
+  // Fix the link by assigning the other door before playing the draft.
+  await clickEditorObject(plate.key);
+  const replacementId = JSON.parse(replacementDoor.key.slice("doors:".length));
+  await evaluate(`(() => {const s=document.querySelector('#object-fields [data-field="doorId"]');s.value=${JSON.stringify(replacementId)};s.dispatchEvent(new Event("input",{bubbles:true}));})()`);
+  assert.equal((await editorState()).valid,"true",(await editorState()).diagnostics);
+  const draftFolder = join(profile, "drafts");
+  await mkdir(draftFolder);
+  await cdp.send("Browser.setDownloadBehavior", {behavior:"allow", downloadPath:draftFolder});
+  await click("#download-draft");
+  const exportedPath = join(draftFolder, "new-room.json");
+  let exportedJson;
+  for (let poll=0; poll<100 && exportedJson === undefined; poll++) {
+    exportedJson = await readFile(exportedPath, "utf8").catch(error => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (exportedJson === undefined) await new Promise(resolve => setTimeout(resolve,20));
+  }
+  assert.ok(exportedJson, "the browser downloads the draft JSON file");
+  const exported = JSON.parse(exportedJson);
+  assert.equal(exported.format,"snapback-room");
+  assert.equal(exported.version,1);
+  assert.ok(exported.room.walls.length && exported.room.cells.length);
+  const campaignBeforeEditorPlay=await checkpoint();
+  assert.deepEqual(campaignBeforeEditorPlay,{activeRoomId:"return-route",clearedRoomIds:["crossing"]});
+  await clickEditorObject(newWall.key);
+  await click("#play-draft");
+  assert.equal((await editorState()).editHidden,true,"Play switches to the runtime view");
+  await waitPlaying("New Room");
+  await move("S",36);
+  await move("E",100);
+  const blocked = await livePosition();
+  await move("E",30);
+  assert.equal((await livePosition()).screenX, blocked.screenX, "the authored wall blocks runtime movement");
+  await key("Restart", true); await frame(1); await key("Restart", false);
+  await waitPlaying("New Room");
+  assert.equal((await hud()).clock, "00:00");
+  await move("E",135); await move("S",78);
+  assert.ok((await labels()).includes("ACTIVE"),"the plate activates in the runtime");
+  await move("E",140);
+  await frame(0);
+  await frame(30);
+  assert.equal((await hud()).status,"Escaped","the edited room can be cleared");
+  await click("#back-to-edit");
+  assert.equal((await editorState()).playHidden,true,"Back returns to the editor");
+  assert.deepEqual(await checkpoint(),campaignBeforeEditorPlay,"editor play does not change campaign progress");
+  assert.equal((await editorState()).selected,"Wall · walls-1","Back restores the selected draft object");
+  // Reopen export in a fresh editor page, then verify broken-link, malformed,
+  // and unsupported-version imports preserve the active draft.
+  const openJson = async (path, statusPattern) => {
+    const {result} = await send("Runtime.evaluate", {expression:'document.getElementById("draft-file")'});
+    await send("DOM.setFileInputFiles", {files:[path], objectId:result.objectId});
+    let status;
+    for (let poll=0; poll<100; poll++) {
+      status = await evaluate('document.getElementById("file-status").textContent');
+      if (statusPattern.test(status)) return;
+      await new Promise(resolve=>setTimeout(resolve,20));
+    }
+    assert.match(status, statusPattern);
+  };
+  const openFixture = async (name, content, statusPattern) => {
+    const path = join(draftFolder,name);
+    await writeFile(path,content);
+    await openJson(path,statusPattern);
+  };
+  const editorTag = await evaluate("window.testPageTag");
+  await send("Page.reload", {ignoreCache:true});
+  for (let poll=0; poll<100; poll++) {
+    if (await evaluate(`window.testPageTag !== ${JSON.stringify(editorTag)} && !!document.querySelector("#object-list button")`).catch(()=>false)) break;
+    await new Promise(resolve=>setTimeout(resolve,20));
+  }
+  await openJson(exportedPath,/Opened new-room\.json/);
+  assert.equal(await evaluate('document.getElementById("draft-title").textContent'),exported.room.title);
+  await clickEditorObject(newWall.key);
+  assert.equal(await evaluate(`document.querySelector('#object-fields [data-field="rect.right"]')?.value`),"9.75");
+  const activeId=await evaluate('document.getElementById("draft-title").textContent');
+  await openFixture("malformed.json","{not json",/not valid JSON/);
+  assert.equal(await evaluate('document.getElementById("draft-title").textContent'),activeId,"malformed import retains active draft");
+  await openFixture("unsupported.json",JSON.stringify({...exported,version:999}),/supported version/);
+  assert.equal(await evaluate('document.getElementById("draft-title").textContent'),activeId,"unsupported version retains active draft");
+  const badLink={...exported,room:{...exported.room,plates:[{id:"orphan",rect:{left:512,top:512,right:768,bottom:768},doorId:"missing-door"}]}};
+  await openFixture("gameplay-invalid.json",JSON.stringify(badLink),/Opened gameplay-invalid/);
+  assert.equal((await editorState()).valid,"false","structurally sound gameplay-invalid draft opens");
+  assert.equal(await evaluate('document.getElementById("draft-title").textContent'),activeId);
+  await cdp.send("Browser.close").catch(()=>{});
+}
+
+test("Chromium campaign", { timeout: 300000 }, t => runBrowserScenario(t, "campaign"));
+test("Chromium S38–S40 room editor", { timeout: 300000 }, t => runBrowserScenario(t, "editor"));
+test("Chromium S41–S43 room editor follow-up", { timeout: 300000 }, t => runBrowserScenario(t, "editor-followup"));

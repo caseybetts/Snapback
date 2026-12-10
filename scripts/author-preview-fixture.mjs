@@ -17,7 +17,7 @@ export async function authorPreviewFixture(test) {
   assert.match(basename(folder), /^snapback-author-preview-[a-z0-9]+$/i);
   test.after(() => rm(folder, { recursive: true, force: true }));
   await mkdir(join(folder, "scripts"));
-  for (const name of ["src", "assets", "package.json", "tsconfig.json", "index.html", "styles.css", "scripts/copy-assets.mjs"]) {
+  for (const name of ["src", "assets", "package.json", "tsconfig.json", "index.html", "styles.css", "editor.html", "editor.css", "scripts/copy-assets.mjs"]) {
     await cp(new URL(name, source), join(folder, name), { recursive: true });
   }
 
@@ -35,8 +35,8 @@ export async function authorPreviewFixture(test) {
   const registry = join(folder, "src", "rooms.ts");
   const registered = (await readFile(registry, "utf8"))
     .replace("export { CAMPAIGN_SPEED };", 'import { authorPreview } from "./rooms/authorPreview.js";\nexport { CAMPAIGN_SPEED };')
-    .replace("leaveMeALane,\n].map(withEdgeDoors)", "leaveMeALane, authorPreview,\n].map(withEdgeDoors)");
-  assert.match(registered, /leaveMeALane, authorPreview,/);
+    .replace(".concat(raceYouThere)", ".concat(raceYouThere, withEdgeDoors(authorPreview))");
+  assert.match(registered, /\.concat\(raceYouThere, withEdgeDoors\(authorPreview\)\)/);
   await writeFile(registry, registered);
 
   const build = async () => {
