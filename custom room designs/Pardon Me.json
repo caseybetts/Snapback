@@ -1,0 +1,248 @@
+{
+  "format": "snapback-room",
+  "version": 1,
+  "room": {
+    "id": "crossing",
+    "title": "The Crossing",
+    "hint": "Hold the plate for a few seconds, then return to the machine and rewind. Go right past the plate's column, then up to line up with the door. If the door is closed, wait for your replay.",
+    "bounds": {
+      "left": 0,
+      "top": 0,
+      "right": 4608,
+      "bottom": 2560
+    },
+    "walls": [
+      {
+        "id": "divider-north",
+        "rect": {
+          "left": 0,
+          "top": 0,
+          "right": 3648,
+          "bottom": 256
+        }
+      },
+      {
+        "id": "divider-south",
+        "rect": {
+          "left": 640,
+          "right": 4608,
+          "top": 2240,
+          "bottom": 2560
+        }
+      },
+      {
+        "id": "walls-3",
+        "rect": {
+          "left": 0,
+          "right": 2560,
+          "top": 640,
+          "bottom": 896
+        }
+      },
+      {
+        "id": "walls-4",
+        "rect": {
+          "left": 3968,
+          "top": 320,
+          "right": 4608,
+          "bottom": 896
+        }
+      },
+      {
+        "id": "walls-5",
+        "rect": {
+          "left": 512,
+          "right": 4352,
+          "top": 1088,
+          "bottom": 1280
+        }
+      },
+      {
+        "id": "walls-6",
+        "rect": {
+          "left": 640,
+          "top": 1536,
+          "right": 1984,
+          "bottom": 1984
+        }
+      },
+      {
+        "id": "walls-7",
+        "rect": {
+          "left": 0,
+          "top": 1088,
+          "right": 256,
+          "bottom": 1280
+        }
+      },
+      {
+        "id": "walls-6-copy",
+        "rect": {
+          "left": 3840,
+          "right": 4352,
+          "top": 1536,
+          "bottom": 1984
+        }
+      },
+      {
+        "id": "walls-5-copy",
+        "rect": {
+          "left": 1984,
+          "right": 2304,
+          "top": 1728,
+          "bottom": 1984
+        }
+      },
+      {
+        "id": "walls-10",
+        "rect": {
+          "left": 4352,
+          "right": 4608,
+          "top": 896,
+          "bottom": 1152
+        }
+      },
+      {
+        "id": "walls-6-copy-copy",
+        "rect": {
+          "left": 2304,
+          "right": 3520,
+          "top": 1536,
+          "bottom": 1984
+        }
+      },
+      {
+        "id": "walls-5-copy-copy",
+        "rect": {
+          "left": 3520,
+          "right": 3840,
+          "top": 1536,
+          "bottom": 1728
+        }
+      },
+      {
+        "id": "walls-3-copy",
+        "rect": {
+          "left": 3136,
+          "right": 3648,
+          "top": 640,
+          "bottom": 896
+        }
+      },
+      {
+        "id": "walls-5-copy-copy-2",
+        "rect": {
+          "left": 2560,
+          "right": 3136,
+          "top": 768,
+          "bottom": 896
+        }
+      },
+      {
+        "id": "walls-6-copy-2",
+        "rect": {
+          "left": 0,
+          "right": 192,
+          "top": 1536,
+          "bottom": 1984
+        }
+      },
+      {
+        "id": "walls-5-copy-copy-3",
+        "rect": {
+          "left": 192,
+          "right": 640,
+          "top": 1536,
+          "bottom": 1728
+        }
+      },
+      {
+        "id": "divider-south-copy",
+        "rect": {
+          "left": 0,
+          "right": 192,
+          "top": 2240,
+          "bottom": 2560
+        }
+      }
+    ],
+    "entry": {
+      "x": 64,
+      "y": 448
+    },
+    "machine": {
+      "id": "machine",
+      "rect": {
+        "left": 320,
+        "right": 512,
+        "top": 1792,
+        "bottom": 1984
+      },
+      "activationCenter": {
+        "x": 416,
+        "y": 1888
+      },
+      "rewindSeconds": 20
+    },
+    "exit": {
+      "id": "exit",
+      "rect": {
+        "left": 4472,
+        "right": 4608,
+        "top": 0,
+        "bottom": 264
+      }
+    },
+    "plates": [
+      {
+        "id": "plate-upper",
+        "rect": {
+          "left": 320,
+          "right": 512,
+          "top": 2304,
+          "bottom": 2496
+        },
+        "doorId": "door-upper"
+      }
+    ],
+    "doors": [
+      {
+        "id": "door-upper",
+        "rect": {
+          "left": 4160,
+          "right": 4224,
+          "top": 0,
+          "bottom": 320
+        },
+        "initialOpen": false
+      }
+    ],
+    "movement": {
+      "speed": 18,
+      "halfWidth": 64,
+      "halfHeight": 64,
+      "pairInset": 16
+    },
+    "entryDoor": {
+      "id": "entry-doorway",
+      "inward": "east",
+      "rect": {
+        "left": 0,
+        "right": 136,
+        "top": 284,
+        "bottom": 612
+      }
+    },
+    "exitDoor": {
+      "id": "exit-doorway",
+      "inward": "west",
+      "rect": {
+        "left": 4472,
+        "right": 4608,
+        "top": 0,
+        "bottom": 264
+      }
+    },
+    "paintPatches": []
+  }
+}
